@@ -14,6 +14,7 @@ export interface Recipe {
   tags: string[];
   parts: string[];
   look: Dish['look'];
+  special?: boolean;
 }
 
 function assign(wants: string[][], parts: string[]): boolean {
@@ -25,18 +26,61 @@ function assign(wants: string[][], parts: string[]): boolean {
   return go(0, parts);
 }
 
-/** Every combination makes something: a known dish if it fits, otherwise a dish of the cook's own. */
+function flavorPrefix(tags: string[]): string {
+  if (tags.includes('smoky')) return 'Smoky';
+  if (tags.includes('sweet')) return 'Honeyed';
+  if (tags.includes('peppery')) return 'Spiced';
+  if (tags.includes('floral')) return 'Starlit';
+  if (tags.includes('minty') || tags.includes('herbal')) return 'Fragrant';
+  if (tags.includes('creamy')) return 'Velvet';
+  if (tags.includes('earthy')) return 'Highland';
+  return 'Cloud-Ridge';
+}
+
+/** Every combination makes something: a known dish if it fits, otherwise a Chef's Special of the cook's own. */
 export function matchRecipe(parts: string[]): Recipe | null {
   if (!parts.length) return null;
   const known = DISHES.find((d) => assign(d.wants, parts)) ?? DISHES.find((d) => d.wants.length < parts.length && parts.some((_, k) => assign(d.wants, parts.filter((_, q) => q !== k)) && !isTuber(parts[k]!)));
-  if (known) return { dish: known, id: known.id, name: known.name, blurb: known.blurb, steps: known.steps, tags: known.tags, parts, look: known.look };
-  const tags = [...new Set(parts.flatMap((p) => tuber(p)?.tags ?? herb(p)?.tags ?? []))];
+  if (known) return { dish: known, id: known.id, name: known.name, blurb: known.blurb, steps: known.steps, tags: known.tags, parts, look: known.look, special: false };
+  const baseTags = [...new Set(parts.flatMap((p) => tuber(p)?.tags ?? herb(p)?.tags ?? []))];
+  const tags = [...new Set([...baseTags, 'warm', 'surprising'])];
+  const prefix = flavorPrefix(baseTags);
   const roots = parts.filter(isTuber);
-  if (!roots.length) return { dish: null, id: 'own-tea', name: 'Ridge tea', blurb: `${parts.map(nameOf).join(' and ')}, steeped together because why not.`, steps: ['pour'], tags: [...tags, 'tea'], parts, look: { style: 'cup', sauce: '#b9a650', garnish: '#7ba355' } };
+  const herbNames = parts.filter((p) => !isTuber(p)).map(nameOf);
+  if (!roots.length) {
+    return {
+      dish: null,
+      id: 'own-tea',
+      name: `${prefix} ${herbNames.join(' & ')} Cup`,
+      blurb: `Chef’s Special infusion: ${parts.map(nameOf).join(' and ')}, steeped fresh for the evening air.`,
+      steps: ['pour'],
+      tags: [...tags, 'tea', 'steaming'],
+      parts,
+      look: { style: 'cup', sauce: '#b9a650', garnish: '#7ba355' },
+      special: true,
+    };
+  }
   const a = tuber(roots[0]!)!;
   const names = roots.map(nameOf);
-  const name = roots.length === 1 ? `${names[0]}, simply` : roots.length === 2 ? `${names[0]} and ${names[1]} hash` : 'Everything-on-the-ridge hash';
-  return { dish: null, id: 'own', name, blurb: 'Not in any book. Smells right, though.', steps: ['peel', 'chop', 'stir', 'plate'], tags, parts, look: { style: 'medley', sauce: a.flesh2, garnish: '#6f9a5c' } };
+  const herbTail = herbNames.length ? ` with ${herbNames[0]}` : '';
+  const name =
+    roots.length === 1
+      ? `${prefix} ${names[0]}${herbTail}`
+      : roots.length === 2
+        ? `${prefix} ${names[0]} & ${names[1]} Skillet`
+        : `${prefix} Cloud-Ridge Medley`;
+  const style = baseTags.includes('hearty') || baseTags.includes('earthy') ? 'stew' : 'medley';
+  return {
+    dish: null,
+    id: 'own',
+    name,
+    blurb: `Chef’s Special — your own blend of ${parts.map(nameOf).join(', ')}.`,
+    steps: [a.id === 'olluco' || a.id === 'choclo' || a.id === 'oca-dulce' || a.id === 'chuno' ? 'chop' : 'peel', 'chop', 'stir', 'plate'],
+    tags,
+    parts,
+    look: { style, sauce: a.flesh2, garnish: '#6f9a5c' },
+    special: true,
+  };
 }
 
 const glossy = (c: THREE.ColorRepresentation, rough = 0.28) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(0.74), roughness: rough });
@@ -120,11 +164,19 @@ export function dishModel(r: Recipe): Plated {
     liquid.position.y = 0.03;
     root.add(liquid);
     const g = new THREE.Group();
-    for (let i = 0; i < 5; i++) {
-      const lf = new THREE.Mesh(paint(leaf(0.04, 0.022, 0.2), r.look.garnish, 0.2), leafy);
-      lf.position.set(Math.cos(i * 2.4) * 0.03, 0.002, Math.sin(i * 2.4) * 0.03);
-      lf.rotation.y = i * 1.9;
-      g.add(lf);
+    if (r.id === 'chicha-morada') {
+      // Cinnamon quill leaning against the rim + bright lime wheel floating on the ruby chicha.
+      const stick = new THREE.Mesh(beam(new THREE.Vector3(-0.02, -0.01, 0), new THREE.Vector3(0.055, 0.055, 0.015), 0.008, 0.007, { sides: 6 }), glossy(0x7c4322, 0.72));
+      const lime = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.004, 14), glossy(0xc9e05a, 0.35));
+      lime.position.set(-0.022, 0.002, 0.015);
+      g.add(stick, lime);
+    } else {
+      for (let i = 0; i < 5; i++) {
+        const lf = new THREE.Mesh(paint(leaf(0.04, 0.022, 0.2), r.look.garnish, 0.2), leafy);
+        lf.position.set(Math.cos(i * 2.4) * 0.03, 0.002, Math.sin(i * 2.4) * 0.03);
+        lf.rotation.y = i * 1.9;
+        g.add(lf);
+      }
     }
     liquid.add(g);
     return { root, stages, liquid };
@@ -214,6 +266,44 @@ export function dishModel(r: Recipe): Plated {
     const syrup: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 5; i++) syrup.push(at(new THREE.TorusGeometry(0.03 + i * 0.016, 0.005, 6, 30, 4.6), Math.sin(i) * 0.012, 0.1 - i * 0.009, Math.cos(i) * 0.012, 0, Math.PI / 2, i));
     group(new THREE.Mesh(merge([...syrup, at(new THREE.CircleGeometry(0.13, 26), 0, 0.03, 0, 0, -Math.PI / 2)]), brothMat(r.look.sauce, 0.13, 'clear')));
+  } else if (st === 'croquette') {
+    // Papa rellena: crisp golden oblong croquettes with pink salsa criolla onions & lime.
+    const crust = surf({ kind: 'tuber', color: 0xffffff, vertexColors: true, space: 'object', scale: 7, bump: 0.22, roughness: 0.56 });
+    const makeBall = (seed: number, x: number, y: number, z: number, ry: number) => {
+      const m = new THREE.Mesh(paint(blob(0.056, 3, 0.1, 2.2, seed), 0xc77328, 0.18, seed), crust);
+      m.scale.set(1.48, 0.82, 0.96);
+      m.rotation.y = ry;
+      m.castShadow = m.receiveShadow = true;
+      return put(m, x, y, z);
+    };
+    group(makeBall(1, -0.058, 0.06, 0.02, 0.35), makeBall(2, 0.062, 0.06, -0.025, -0.45));
+    const onions: THREE.Object3D[] = [];
+    for (let i = 0; i < 9; i++) {
+      const c = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0042, 6, 12, Math.PI * 0.82), glossy(i % 2 ? r.look.garnish : 0xe49ab0, 0.4));
+      c.rotation.set(Math.PI / 2 + (rr() - 0.5) * 0.5, rr() * 6, (rr() - 0.5) * 0.4);
+      onions.push(put(c, (rr() - 0.5) * 0.09, 0.055 + i * 0.004, 0.075 + (rr() - 0.5) * 0.04));
+    }
+    group(...onions);
+    const lime = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 8, 0, Math.PI, 0, Math.PI * 0.6), glossy(0x88b83a, 0.42));
+    group(put(lime, 0.09, 0.048, 0.075), put(sprig(8, 0, 0.045, '#538636'), -0.02, 0.1, 0.01));
+  } else if (st === 'corn') {
+    // Choclo con queso: plump golden corn cob halves beside ivory slabs of fresh mountain queso fresco.
+    const cob = main ?? tuber('choclo')!;
+    const a = slice(cob, 0.05, 0.52, 0.85);
+    const b = slice(cob, 0.52, 0.95, 0.85);
+    a.scale.setScalar(0.95);
+    b.scale.setScalar(0.95);
+    a.rotation.set(0.06, 0.35, 0.04);
+    b.rotation.set(-0.08, -0.45, 0.05);
+    group(put(a, -0.03, 0.064, -0.042), put(b, -0.015, 0.064, 0.052));
+    const cheeseMat = glossy(r.look.garnish, 0.52);
+    const q1 = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.028, 0.064), cheeseMat);
+    const q2 = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.026, 0.06), cheeseMat);
+    q1.rotation.y = 0.22;
+    q2.rotation.set(0.08, -0.18, 0.04);
+    q1.castShadow = q2.castShadow = true;
+    group(put(q1, 0.082, 0.045, -0.02), put(q2, 0.078, 0.071, 0.012));
+    group(put(sprig(9, 0, 0.045, '#5b8f38'), 0.01, 0.098, 0.01));
   } else {
     const all = roots.length ? roots : [tuber('amarilla')!];
     const heap: THREE.Object3D[] = [];

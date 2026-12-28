@@ -38,7 +38,7 @@ void main() {
   float n = texture2D(uNoise, vec2(p.x * 0.16 + vS, p.y * 0.20 - uTime * 0.55 + vS * 3.0)).r - 0.5;
   float n2 = texture2D(uNoise, vec2(p.x * 0.3 - vS, p.y * 0.34 - uTime * 0.95)).b - 0.5;
   p.x += (n * 1.3 + n2 * 0.5) * p.y;
-  float w = mix(0.62, 0.02, pow(p.y, 0.85)) * smoothstep(0.0, 0.14, p.y + 0.03);
+  float w = mix(0.62, 0.02, pow(max(p.y, 1e-4), 0.85)) * smoothstep(0.0, 0.14, p.y + 0.03);
   float d = 1.0 - abs(p.x) / max(w, 0.001);
   float a = smoothstep(0.0, 0.55, d) * smoothstep(1.0, 0.72, p.y + n * 0.3);
   vec3 c = mix(vec3(2.6, 0.55, 0.08), vec3(4.6, 2.3, 0.6), smoothstep(0.2, 0.9, d * (1.15 - p.y)));
@@ -46,12 +46,12 @@ void main() {
   gl_FragColor = vec4(c * a * vLit, 1.0);
 }`;
 const HALO_FS = /* glsl */ `
-uniform float uTime, uHalo; varying vec2 vUv; varying float vLit; varying float vS;
+uniform float uTime, uHalo; uniform vec3 uCol; varying vec2 vUv; varying float vLit; varying float vS;
 void main() {
   float r = length(vUv - 0.5) * 2.0;
   float f = 0.88 + 0.12 * sin(uTime * 7.0 + vS * 50.0) * sin(uTime * 3.1 + vS * 20.0);
-  float a = pow(max(1.0 - r, 0.0), 2.6);
-  gl_FragColor = vec4(vec3(1.0, 0.46, 0.13) * a * vLit * uHalo * f, 1.0);
+  float a = r < 1.0 ? pow(1.0 - r, 2.6) : 0.0;
+  gl_FragColor = vec4(uCol * a * vLit * uHalo * f, 1.0);
 }`;
 
 function gourdTexture(): [THREE.CanvasTexture, THREE.CanvasTexture] {
@@ -105,6 +105,13 @@ function gourdTexture(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   return [out[0]!, out[1]!];
 }
 
+const LANTERN_TINTS: Record<'classic' | 'amber' | 'starlight' | 'rose', { lamp: [number, number, number]; halo: [number, number, number]; gourd: number }> = {
+  classic: { lamp: [1.0, 0.5, 0.175], halo: [1.0, 0.46, 0.13], gourd: 0xffffff },
+  amber: { lamp: [1.0, 0.64, 0.2], halo: [1.0, 0.62, 0.18], gourd: 0xffe49e },
+  starlight: { lamp: [0.95, 0.86, 0.66], halo: [0.92, 0.84, 0.64], gourd: 0xfff5dc },
+  rose: { lamp: [1.0, 0.42, 0.36], halo: [1.0, 0.38, 0.34], gourd: 0xffc6c8 },
+};
+
 export class Lanterns {
   readonly root = new THREE.Group();
   readonly lamps: Lamp[] = [];
@@ -121,6 +128,7 @@ export class Lanterns {
   private halo: THREE.ShaderMaterial;
   private dirty = true;
   private bakeIn = 0;
+  private style: 'classic' | 'amber' | 'starlight' | 'rose' = 'classic';
 
   constructor(kitchen: Kitchen) {
     this.place();
@@ -143,7 +151,7 @@ export class Lanterns {
     const time = { value: 0 };
     const cut = { uCut: kitchen.cut, uCook: kitchen.cook };
     this.flame = new THREE.ShaderMaterial({ ...common, fragmentShader: FLAME_FS, uniforms: { ...cut, uNoise: { value: noiseTex }, uTime: time, uSize: { value: 0.34 }, uTall: { value: 1.7 } } });
-    this.halo = new THREE.ShaderMaterial({ ...common, fragmentShader: HALO_FS, uniforms: { ...cut, uTime: time, uSize: { value: 4.2 }, uTall: { value: 1 }, uHalo: { value: 0.4 } } });
+    this.halo = new THREE.ShaderMaterial({ ...common, fragmentShader: HALO_FS, uniforms: { ...cut, uTime: time, uSize: { value: 4.2 }, uTall: { value: 1 }, uHalo: { value: 0.4 }, uCol: { value: new THREE.Vector3(1.0, 0.46, 0.13) } } });
     for (const [m, order] of [[this.halo, 6], [this.flame, 7]] as const) {
       const mesh = new THREE.InstancedMesh(quad, m, n);
       mesh.frustumCulled = false;
@@ -252,6 +260,13 @@ export class Lanterns {
     this.root.add(wood);
   }
 
+  setStyle(style: 'classic' | 'amber' | 'starlight' | 'rose') {
+    this.style = style;
+    const t = LANTERN_TINTS[style];
+    (this.halo.uniforms.uCol!.value as THREE.Vector3).set(t.halo[0], t.halo[1], t.halo[2]);
+    this.gourdMat.emissive.setHex(t.gourd);
+  }
+
   get share(): number {
     return this.lamps.reduce((a, l) => a + l.lit, 0) / this.lamps.length;
   }
@@ -283,16 +298,18 @@ export class Lanterns {
     }
     const flick = 0.94 + 0.05 * Math.sin(time * 6.3) * Math.sin(time * 2.7) + 0.03 * Math.sin(time * 13.7);
     const k = (0.35 + smooth(0, 1, night) * 0.65) * flick * (1 + this.rich * 0.45);
-    setSlot(Slot.Lamp, 1.0, 0.5 + this.rich * 0.03, 0.175 + this.rich * 0.03, 7.2 * k);
+    const tint = LANTERN_TINTS[this.style].lamp;
+    setSlot(Slot.Lamp, tint[0], tint[1] + this.rich * 0.03, tint[2] + this.rich * 0.03, 7.2 * k);
     this.flame.uniforms.uTime!.value = time;
     this.halo.uniforms.uHalo!.value = (0.08 + night * 0.15) * (1 + this.rich * 0.5);
   }
 
   /** Warm bloom in the fog around the kitchen and its oven. */
   setKitchenGlow(house: number, oven: number) {
+    const halo = LANTERN_TINTS[this.style].halo;
     setSlot(Slot.GlowA, KITCHEN.x, KITCHEN.y + 1.9, KITCHEN.z + 1, house * 0.05);
     setSlot(Slot.GlowB, KITCHEN.x - 2.4, KITCHEN.y + 1.2, KITCHEN.z - 0.7, oven * 0.045);
-    setSlot(Slot.GlowCol, 1, 0.42, 0.13, ATMO[Slot.GlowCol * 4 + 3]!);
+    setSlot(Slot.GlowCol, halo[0], halo[1], halo[2], ATMO[Slot.GlowCol * 4 + 3]!);
     setSlotW(Slot.GlowCol, 1);
   }
 }

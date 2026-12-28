@@ -196,6 +196,30 @@ export function plantGeo(style: PlantStyle, leafC: string, flowerC: string, seed
       const a = s * 2.4;
       put(blade(0.5 + r() * 0.2, 0.022, 0.75, 0.6), Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05, -a + Math.PI / 2, -0.95 - r() * 0.35, tint(0.4));
     }
+  } else if (style === 'corn') {
+    H = 1.05;
+    for (let s = 0; s < 2; s++) {
+      const ox = (s - 0.5) * 0.12;
+      const oz = (s % 2 ? 0.05 : -0.05);
+      const h = (mature ? 0.92 : 0.45) + r() * 0.16;
+      g.push(paint(beam(new THREE.Vector3(ox, 0, oz), new THREE.Vector3(ox + (r() - 0.5) * 0.06, h, oz + (r() - 0.5) * 0.06), 0.022, 0.011, { sides: 5, bow: 0.04, seed: s + 4 }), 0x678a3a));
+      const leaves = mature ? 7 : 4;
+      for (let k = 0; k < leaves; k++) {
+        const t = 0.22 + (k / leaves) * 0.72;
+        const a = k * 2.3 + s * 1.4;
+        put(blade(0.32 + r() * 0.1, 0.055, 0.65, 0.35), ox, h * t, oz, a, -0.35 - r() * 0.25, tint(0.22));
+      }
+      if (mature) {
+        // Tassel at the crown + a plump husked ear peeking halfway up.
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * TAU + s;
+          g.push(paint(beam(new THREE.Vector3(ox, h, oz), new THREE.Vector3(ox + Math.cos(a) * 0.09, h + 0.14, oz + Math.sin(a) * 0.09), 0.006, 0.003, { sides: 3 }), flowerC, 0.2));
+        }
+        const earA = s * Math.PI + 0.8;
+        const ear = at(new THREE.CylinderGeometry(0.024, 0.032, 0.17, 7), ox + Math.cos(earA) * 0.048, h * 0.52, oz + Math.sin(earA) * 0.048, earA, 0.48);
+        g.push(paint(ear, flowerC, 0.2));
+      }
+    }
   } else {
     H = 0.32;
     for (let s = 0; s < 20; s++) {
@@ -214,7 +238,7 @@ export function plantGeo(style: PlantStyle, leafC: string, flowerC: string, seed
   return shade(m, H);
 }
 
-export const CROP_PLANTS = [...TUBERS, ...HERBS].map((c) => ({ id: c.id, style: c.plant, leaf: c.leaf, flower: c.flower }));
+export const CROP_PLANTS = [...TUBERS.filter((t) => !t.processed), ...HERBS].map((c) => ({ id: c.id, style: c.plant, leaf: c.leaf, flower: c.flower }));
 
 /** A twisted queñua (Polylepis) with papery red bark, the tree that lives higher than any other. */
 export function quenua(seed: number): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {

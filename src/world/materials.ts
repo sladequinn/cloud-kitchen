@@ -102,7 +102,7 @@ const KIND: Record<SurfKind, string> = {
     h = n.b * 0.45 + n.r * 0.6;
     diffuseColor.rgb *= 0.80 + n.r * 0.28 + (n.b - 0.5) * 0.24;`,
   leaf: `
-    diffuseColor.rgb *= 0.82 + n.r * 0.36;`,
+    diffuseColor.rgb *= 0.82 + texture2D(uNoise, vSurfPos.xz * uLeafScale).r * 0.36;`,
   plain: ``,
 };
 
@@ -111,6 +111,9 @@ export function surf(o: SurfOpts): THREE.MeshStandardMaterial {
   const { kind, moss = 0, scale = 0.5, bump = 1, wind = 0, space = 'world', thin = false, ...params } = o;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...params });
   const useUv = kind === 'wood' || kind === 'thatch' || kind === 'cloth';
+  const needN = moss > 0 || kind === 'stone' || kind === 'rock' || kind === 'clay' || kind === 'soil' || kind === 'cloth' || kind === 'tuber';
+  const needN2 = moss > 0 || kind === 'stone' || kind === 'clay';
+  const needTri = needN || needN2;
   m.onBeforeCompile = (s) => {
     s.uniforms.uNoise = { value: noiseTex };
     s.uniforms.uWind = windUniform;
@@ -130,7 +133,12 @@ export function surf(o: SurfOpts): THREE.MeshStandardMaterial {
         #endif
         ${
           wind > 0
-            ? `{ vec3 o0 = surfM[3].xyz; float hh = max(position.y, 0.0);
+            ? kind === 'cloth'
+              ? `{ vec3 o0 = surfM[3].xyz; float u = clamp(uv.x, 0.0, 1.0); float w = u * u;
+          float wave = sin(uWind * 3.8 - u * 6.5 + o0.y * 2.3 + o0.x * 0.7) * 0.75 + sin(uWind * 6.9 - u * 11.0 + o0.y * 5.1) * 0.25;
+          transformed.z += wave * w * ${wind.toFixed(3)};
+          transformed.y += cos(uWind * 2.7 - u * 4.5 + o0.y * 1.9) * w * ${(wind * 0.35).toFixed(3)}; }`
+              : `{ vec3 o0 = surfM[3].xyz; float hh = max(position.y, 0.0);
           float gust = sin(uWind * 1.3 + o0.x * 0.35 + o0.z * 0.22) * 0.6 + sin(uWind * 2.9 + o0.x * 1.3 - o0.z * 0.9) * 0.3 + 0.25;
           transformed.x += gust * hh * hh * ${wind.toFixed(3)};
           transformed.z += cos(uWind * 1.7 + o0.z * 0.8 + o0.x) * hh * hh * ${(wind * 0.5).toFixed(3)}; }`
@@ -151,24 +159,28 @@ export function surf(o: SurfOpts): THREE.MeshStandardMaterial {
         `#include <common>
         varying vec3 vSurfPos; varying vec3 vSurfN; varying vec2 vSurfUv; varying float vSurfSeed; varying float vWorldNy;
         uniform sampler2D uNoise; float surfH; float surfMoss;
+        const float uLeafScale = ${scale.toFixed(3)};
         vec4 tri(vec3 p, vec3 b) { return texture2D(uNoise, p.zy) * b.x + texture2D(uNoise, p.xz) * b.y + texture2D(uNoise, p.xy) * b.z; }`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         {
-          vec3 b = pow(abs(normalize(vSurfN)), vec3(4.0)); b /= b.x + b.y + b.z;
-          vec4 n = tri(vSurfPos * ${scale.toFixed(3)}, b);
-          vec4 n2 = tri(vSurfPos * ${(scale * 0.23).toFixed(3)} + 0.37, b);
+          ${needTri ? 'vec3 an = abs(normalize(vSurfN)); vec3 an2 = an * an; vec3 b = an2 * an2; b /= max(b.x + b.y + b.z, 1e-5);' : ''}
+          ${needN ? `vec4 n = tri(vSurfPos * ${scale.toFixed(3)}, b);` : ''}
+          ${needN2 ? `vec4 n2 = tri(vSurfPos * ${(scale * 0.23).toFixed(3)} + 0.37, b);` : ''}
           float h = 0.0;
           ${KIND[kind]}
           surfMoss = 0.0;
           ${
             moss > 0
               ? `vec4 n3 = tri(vSurfPos * ${(scale * 3.4).toFixed(3)}, b);
-            vec4 n4 = tri(vSurfPos * ${(scale * 11).toFixed(3)} + 0.19, b);
             float near = 1.0 - smoothstep(0.004, 0.02, fwidth(vSurfPos.x) + fwidth(vSurfPos.y) + fwidth(vSurfPos.z));
-            float tuft = mix(0.5, smoothstep(0.0, 0.7, n4.g) * 0.5 + n4.b * 0.5, near);
+            float tuft = 0.5;
+            if (near > 0.01) {
+              vec4 n4 = tri(vSurfPos * ${(scale * 11).toFixed(3)} + 0.19, b);
+              tuft = mix(0.5, smoothstep(0.0, 0.7, n4.g) * 0.5 + n4.b * 0.5, near);
+            }
             float cushion = n3.r * 0.55 + smoothstep(-0.4, 1.0, n3.g) * 0.12 + tuft * 0.36;
             float mk = vWorldNy * 0.55 + (n2.r - 0.5) * 1.5 + (n.r - 0.5) * 0.7 + (n3.r - 0.5) * 0.5 + (tuft - 0.5) * 0.12 + ${(moss - 0.72).toFixed(3)};
             surfMoss = smoothstep(0.0, 0.22, mk);
@@ -288,7 +300,8 @@ export function brothMat(color: THREE.ColorRepresentation, r: number, kind: 'ste
         {
           // Stands in for the lamps and sky a real broth would mirror.
           vec3 V = normalize(vViewPosition); vec3 R = inverseTransformDirection(reflect(-V, normal), viewMatrix);
-          float fres = 0.04 + 0.5 * pow(1.0 - max(dot(V, normal), 0.0), 4.0);
+          float f1 = 1.0 - max(dot(V, normal), 0.0); float f2 = f1 * f1;
+          float fres = 0.04 + 0.5 * f2 * f2;
           float lamp = smoothstep(0.90, 0.985, dot(R, normalize(vec3(0.42, 0.80, 0.42)))) + 0.7 * smoothstep(0.93, 0.99, dot(R, normalize(vec3(-0.5, 0.75, 0.43))));
           totalEmissiveRadiance += vec3(1.0, 0.86, 0.66) * (lamp * 0.13 + fres * smoothstep(-0.1, 0.9, R.y) * 0.35) * ${kind === 'sauce' ? '0.25' : '1.0'};
         }`,
@@ -311,12 +324,19 @@ export const TEXTILE = {
 };
 const BANDS = Object.values(TEXTILE);
 
-function drawBand(g: CanvasRenderingContext2D, r: Rng, y: number, h: number, W: number, kind: number) {
-  const bg = pick(r, BANDS);
-  let fg = pick(r, BANDS);
-  while (fg === bg) fg = pick(r, BANDS);
-  let fg2 = pick(r, BANDS);
-  while (fg2 === bg || fg2 === fg) fg2 = pick(r, BANDS);
+export const TEXTILE_PALETTES: Record<'cochineal' | 'indigo' | 'marigold' | 'turquoise', string[]> = {
+  cochineal: Object.values(TEXTILE),
+  indigo: ['#223062', '#334d8a', '#f2e3c2', '#e9b23a', '#4a85a8', '#1a2042', '#9568b8'],
+  marigold: ['#e59a1e', '#c9561e', '#f4dc9e', '#9c2c24', '#d87e28', '#5e3b1e', '#6f8f34'],
+  turquoise: ['#1b878c', '#2fa89c', '#f2e3c2', '#b92a6a', '#264d75', '#e5b23a', '#1d4d54'],
+};
+
+function drawBand(g: CanvasRenderingContext2D, r: Rng, y: number, h: number, W: number, kind: number, bands: string[]) {
+  const bg = pick(r, bands);
+  let fg = pick(r, bands);
+  while (fg === bg) fg = pick(r, bands);
+  let fg2 = pick(r, bands);
+  while (fg2 === bg || fg2 === fg) fg2 = pick(r, bands);
   g.fillStyle = bg;
   g.fillRect(0, y, W, h);
   const n = Math.max(4, Math.round(W / (h * 1.1)));
@@ -368,7 +388,8 @@ function drawBand(g: CanvasRenderingContext2D, r: Rng, y: number, h: number, W: 
   }
 }
 
-export function textileTexture(seed: number, plain = 0.45): THREE.CanvasTexture {
+export function textileTexture(seed: number, plain = 0.45, palette?: string[]): THREE.CanvasTexture {
+  const bands = palette ?? BANDS;
   const c = document.createElement('canvas');
   const W = (c.width = 256);
   const H = (c.height = 256);
@@ -379,9 +400,9 @@ export function textileTexture(seed: number, plain = 0.45): THREE.CanvasTexture 
   while (y < H) {
     const wide = r() > plain;
     const h = Math.min(wide ? 26 + Math.floor(r() * 16) : 4 + Math.floor(r() * 9), H - y);
-    if (wide && h > 14) drawBand(g, r, y, h, W, Math.floor(r() * 5));
+    if (wide && h > 14) drawBand(g, r, y, h, W, Math.floor(r() * 5), bands);
     else {
-      g.fillStyle = pick(r, BANDS);
+      g.fillStyle = pick(r, bands);
       g.fillRect(0, y, W, h);
     }
     y += h;

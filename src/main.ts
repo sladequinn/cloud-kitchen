@@ -50,12 +50,14 @@ async function boot() {
     const real = Math.max(0, now - last) / 1000;
     last = now;
     if (dbg.manual) return;
-    // Slow frames are split so walking and particles stay correct on modest machines.
-    let left = Math.min(real, 0.25);
-    while (left > 0.0005) {
-      const d = Math.min(left, 0.05);
-      game.update(d);
-      left -= d;
+    // Split slow frames into at most 2 substeps so walking stays smooth without a mobile CPU spiral.
+    const clamped = Math.min(real, 0.1);
+    if (clamped > 0.05) {
+      const half = clamped * 0.5;
+      game.update(half);
+      game.update(half);
+    } else if (clamped > 0.0005) {
+      game.update(clamped);
     }
     game.measured(real, game.render());
   };

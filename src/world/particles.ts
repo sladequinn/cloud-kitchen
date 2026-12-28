@@ -32,7 +32,7 @@ void main() {
 interface P {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   life: number; max: number; size: number; grow: number; alpha: number; spin: number; rot: number; kind: number; g: number; drag: number;
-  r: number; gr: number; b: number; seed: number; floor: number;
+  r: number; gr: number; b: number; seed: number; floor: number; dist: number;
 }
 export interface Puff {
   pos: THREE.Vector3;
@@ -89,7 +89,7 @@ export class Particles {
     this.list.push({
       x: o.pos.x + j(), y: o.pos.y + j() * 0.4, z: o.pos.z + j(), vx: o.vel?.x ?? 0, vy: o.vel?.y ?? 0.4, vz: o.vel?.z ?? 0, life, max: life,
       size: (o.size ?? 0.4) * (0.75 + Math.random() * 0.5), grow: o.grow ?? 0, alpha: o.alpha ?? 0.5, spin: (Math.random() - 0.5) * 0.8, rot: Math.random() * 6, kind: o.kind ?? 0, g: o.gravity ?? 0, drag: o.drag ?? 0,
-      r: tc.r, gr: tc.g, b: tc.b, seed: Math.random(), floor: o.floor ?? -99,
+      r: tc.r, gr: tc.g, b: tc.b, seed: Math.random(), floor: o.floor ?? -99, dist: 0,
     });
   }
 
@@ -118,10 +118,14 @@ export class Particles {
       }
       p.size += p.grow * dt;
       p.rot += p.spin * dt;
+      const dx = p.x - cam.x;
+      const dy = p.y - cam.y;
+      const dz = p.z - cam.z;
+      p.dist = dx * dx + dy * dy + dz * dz;
       this.list[w++] = p;
     }
     this.list.length = w;
-    this.list.sort((u, v) => (v.x - cam.x) ** 2 + (v.y - cam.y) ** 2 + (v.z - cam.z) ** 2 - ((u.x - cam.x) ** 2 + (u.y - cam.y) ** 2 + (u.z - cam.z) ** 2));
+    if (w > 1) this.list.sort((u, v) => v.dist - u.dist);
     for (let i = 0; i < w; i++) {
       const p = this.list[i]!;
       const u = 1 - p.life / p.max;
@@ -131,6 +135,6 @@ export class Particles {
       this.t.setXYZ(i, p.r, p.gr, p.b);
     }
     this.mesh.count = w;
-    this.a.needsUpdate = this.l.needsUpdate = this.t.needsUpdate = true;
+    if (w > 0) this.a.needsUpdate = this.l.needsUpdate = this.t.needsUpdate = true;
   }
 }

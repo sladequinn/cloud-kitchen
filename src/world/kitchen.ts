@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { noise2, pick, rng, TAU } from '../core/math';
+import type { DecorState } from '../game/state';
 import { at, beam, blob, Builder, lathe, merge, paint, plank, softBox, tube } from './geo';
 import { BOXES, K, KITCHEN, OBSTACLES } from './layout';
-import { brothMat, glowMat, surf, TEXTILE, textileTexture } from './materials';
+import { brothMat, glowMat, surf, TEXTILE, TEXTILE_PALETTES, textileTexture } from './materials';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -56,32 +57,105 @@ export function basket(r = 0.26, h = 0.26, seed = 1): THREE.BufferGeometry {
   return g;
 }
 
-function signTexture(): THREE.CanvasTexture {
+function createSignCanvas(): { texture: THREE.CanvasTexture; redraw: (style: DecorState['sign']) => void } {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 320;
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.scale(2, 2);
-  g.fillStyle = '#6e4526';
-  g.fillRect(0, 0, 512, 160);
-  for (let i = 0; i < 260; i++) {
-    g.fillStyle = `rgba(${i % 2 ? '40,20,8' : '190,130,80'},0.10)`;
-    g.fillRect(Math.random() * 512, Math.random() * 160, 60 + Math.random() * 160, 1.5);
-  }
-  g.textAlign = 'center';
-  g.fillStyle = '#f7e6bf';
-  g.font = 'italic 700 62px Georgia, "Palatino Linotype", "DejaVu Serif", serif';
-  g.fillText('Small Potatoes', 256, 82, 432);
-  g.font = '600 25px Georgia, "DejaVu Serif", serif';
-  g.fillStyle = '#f0b545';
-  g.fillText('CLOUD  KITCHEN', 256, 122);
-  g.strokeStyle = '#d9a441';
-  g.lineWidth = 3;
-  g.strokeRect(12, 12, 488, 136);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  return t;
+  let current: DecorState['sign'] = 'wood';
+
+  const draw = (style: DecorState['sign'] = current) => {
+    current = style;
+    const r = rng(417);
+    g.save();
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    if (style === 'starlit') {
+      g.fillStyle = '#1e2747';
+      g.fillRect(0, 0, 512, 160);
+      for (let i = 0; i < 65; i++) {
+        g.fillStyle = `rgba(255, 236, 178, ${0.2 + r() * 0.65})`;
+        g.beginPath();
+        g.arc(16 + r() * 480, 16 + r() * 128, 0.7 + r() * 1.5, 0, TAU);
+        g.fill();
+      }
+    } else {
+      g.fillStyle = style === 'flowers' ? '#724628' : '#6b4224';
+      g.fillRect(0, 0, 512, 160);
+      for (let i = 0; i < 260; i++) {
+        g.fillStyle = `rgba(${i % 2 ? '36,18,7' : '195,136,84'},0.10)`;
+        g.fillRect(r() * 512, r() * 160, 60 + r() * 160, 1.5);
+      }
+    }
+
+    // Painted double frame with woven diamond corners.
+    g.strokeStyle = style === 'starlit' ? '#f5cb66' : style === 'flowers' ? '#f2c86b' : '#dfa944';
+    g.lineWidth = 3;
+    g.strokeRect(11, 11, 490, 138);
+    g.strokeStyle = style === 'starlit' ? 'rgba(186, 210, 255, 0.38)' : 'rgba(247, 230, 191, 0.35)';
+    g.lineWidth = 1.2;
+    g.strokeRect(17, 17, 478, 126);
+
+    if (style === 'flowers') {
+      // Painted highland cantuta blossoms in the four corners.
+      for (const [cx, cy, sx] of [[42, 42, 1], [470, 42, -1], [42, 118, 1], [470, 118, -1]] as const) {
+        g.fillStyle = '#5c9142';
+        g.beginPath();
+        g.ellipse(cx + sx * 12, cy - 8, 12, 5, sx * 0.4, 0, TAU);
+        g.ellipse(cx + sx * 10, cy + 9, 10, 4.5, -sx * 0.35, 0, TAU);
+        g.fill();
+        g.fillStyle = '#d9285b';
+        g.beginPath();
+        g.arc(cx, cy, 8, 0, TAU);
+        g.fill();
+        g.fillStyle = '#f5b338';
+        g.beginPath();
+        g.arc(cx, cy, 3.2, 0, TAU);
+        g.fill();
+      }
+    } else {
+      g.fillStyle = style === 'starlit' ? '#ffe089' : '#e7b34c';
+      for (const [cx, cy] of [[17, 17], [495, 17], [17, 143], [495, 143]] as const) {
+        g.beginPath();
+        g.moveTo(cx, cy - 4.5);
+        g.lineTo(cx + 4.5, cy);
+        g.lineTo(cx, cy + 4.5);
+        g.lineTo(cx - 4.5, cy);
+        g.closePath();
+        g.fill();
+      }
+    }
+
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+
+    g.font = 'italic 700 60px "Fraunces", Georgia, serif';
+    g.fillStyle = style === 'starlit' ? 'rgba(9, 12, 26, 0.65)' : 'rgba(34, 16, 6, 0.55)';
+    g.fillText('Small Potatoes', 258, 84, 412);
+    g.fillStyle = style === 'starlit' ? '#ffe59c' : '#f8e9c6';
+    g.fillText('Small Potatoes', 256, 81, 412);
+
+    g.font = '700 20px "Plus Jakarta Sans", sans-serif';
+    g.fillStyle = style === 'starlit' ? 'rgba(9, 12, 26, 0.55)' : 'rgba(34, 16, 6, 0.45)';
+    g.fillText('◆   C L O U D   K I T C H E N   ◆', 257, 121, 420);
+    g.fillStyle = style === 'starlit' ? '#c9dcff' : '#f2bc52';
+    g.fillText('◆   C L O U D   K I T C H E N   ◆', 256, 119, 420);
+    g.restore();
+    t.needsUpdate = true;
+  };
+
+  draw('wood');
+  if (typeof document !== 'undefined' && document.fonts) {
+    Promise.all([
+      document.fonts.load('italic 700 60px "Fraunces"'),
+      document.fonts.load('700 20px "Plus Jakarta Sans"'),
+    ])
+      .then(() => draw(current))
+      .catch(() => {});
+  }
+  return { texture: t, redraw: draw };
 }
 
 /** How far a point under the roof should fade so the cook stays in view, 0 to 1. */
@@ -116,6 +190,12 @@ export class Kitchen {
   private flames: THREE.Mesh;
   private flameMat: THREE.ShaderMaterial;
   private stove: THREE.Mesh;
+  private clothMats: THREE.MeshStandardMaterial[];
+  private signRedraw: (style: DecorState['sign']) => void;
+  private harvestGarland = new THREE.Group();
+  private festiveGarland = new THREE.Group();
+  private textileStyle: DecorState['textile'] = 'cochineal';
+  private signStyle: DecorState['sign'] = 'wood';
 
   constructor() {
     const root = this.root;
@@ -127,7 +207,7 @@ export class Kitchen {
     const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
     const weave = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
     const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.7 });
-    const cloth = [11, 23, 37, 52].map((s) => surf({ kind: 'cloth', color: 0xffffff, map: textileTexture(s), side: THREE.DoubleSide, bump: 0.8, scale: 1.2 }));
+    const cloth = (this.clothMats = [11, 23, 37, 52].map((s) => surf({ kind: 'cloth', color: 0xffffff, map: textileTexture(s), side: THREE.DoubleSide, bump: 0.8, scale: 1.2 })));
     for (const m of [wood, plain, weave, clay, ...cloth]) this.cutaway(m);
     const b = new Builder();
     const woods = [0xa07a55, 0x8d6846, 0xad8560, 0x7f5c3f];
@@ -328,7 +408,9 @@ export class Kitchen {
 
     // Sign, hanging cloths and roofline.
     const board = this.board;
-    board.map = board.emissiveMap = signTexture();
+    const signCanvas = createSignCanvas();
+    this.signRedraw = signCanvas.redraw;
+    board.map = board.emissiveMap = signCanvas.texture;
     this.cutaway(board);
     const sign = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.62, 0.06), [
       wood, wood, wood, wood,
@@ -361,6 +443,10 @@ export class Kitchen {
     this.buildRoof(r);
     this.bunting = this.buildBunting();
     root.add(this.bunting);
+    this.buildGarlands(r, plain, weave);
+    this.harvestGarland.visible = false;
+    this.festiveGarland.visible = false;
+    root.add(this.harvestGarland, this.festiveGarland);
 
     this.flameMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -497,6 +583,72 @@ export class Kitchen {
     const m = new THREE.Mesh(merge(g), mat);
     m.castShadow = true;
     return m;
+  }
+
+  private buildGarlands(r: () => number, plain: THREE.MeshStandardMaterial, weave: THREE.MeshStandardMaterial) {
+    const hw = KITCHEN.w / 2 - 0.35;
+    const fz = KITCHEN.d / 2 - 0.18;
+    const y0 = 2.48;
+    // Harvest garland: braided golden/purple corn cobs, dried red chillies & fragrant herbs along the front beam.
+    const hb = new Builder();
+    for (let i = 0; i < 11; i++) {
+      const t = i / 10;
+      const x = -hw + t * hw * 2;
+      const sag = Math.sin(t * Math.PI) * 0.16;
+      const y = y0 - sag;
+      hb.add(plain, beam(V(x, y0 + 0.02, fz), V(x, y - 0.18, fz), 0.008, 0.008, { sides: 4 }), 0xcdb78c);
+      if (i % 3 === 0) {
+        const cob = lathe([[0.004, 0], [0.036, 0.03], [0.038, 0.12], [0.008, 0.19]], 8);
+        hb.add(plain, at(cob, x, y - 0.16, fz, i, Math.PI + 0.15, 0), i % 2 ? 0xe9b83a : 0x561b48, 0.25);
+      } else if (i % 3 === 1) {
+        for (let k = 0; k < 4; k++) {
+          hb.add(plain, at(lathe([[0.004, 0], [0.022, 0.025], [0.02, 0.075], [0.004, 0.13]], 7), x + Math.cos(k * 1.6) * 0.035, y - 0.15 - k * 0.045, fz + Math.sin(k * 1.6) * 0.035, k, Math.PI + 0.35, 0), k % 2 ? 0xc22a16 : 0xe58a1c, 0.2);
+        }
+      } else {
+        for (let k = 0; k < 7; k++) {
+          const a = r() * TAU;
+          hb.add(weave, at(new THREE.SphereGeometry(0.026, 5, 3), x + Math.cos(a) * 0.05, y - 0.22 - r() * 0.14, fz + Math.sin(a) * 0.05, a, 0, 0, [0.8, 1.8, 0.45]), k % 2 ? 0x4d7334 : 0x6f9446);
+        }
+      }
+    }
+    hb.build(this.harvestGarland);
+
+    // Festive cantuta garland: sweeping green vine draped with bright crimson & orange bell blossoms.
+    const fb = new Builder();
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      const x = -hw + t * hw * 2;
+      const dip = Math.abs(Math.sin(t * Math.PI * 2)) * 0.24;
+      pts.push(V(x, y0 - dip, fz + 0.04));
+    }
+    fb.add(weave, tube(pts, 0.022, 24, 5), 0x3f6e30, 0.2);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p = pts[i]!;
+      const bell = lathe([[0.008, 0], [0.026, -0.045], [0.036, -0.105], [0.026, -0.11], [0.006, -0.02]], 8);
+      fb.add(weave, at(bell, p.x, p.y - 0.01, p.z + 0.02, i * 0.8, 0.15, (i % 2 ? 1 : -1) * 0.18), i % 3 === 0 ? 0xf08c2b : 0xd9235c, 0.2);
+    }
+    fb.build(this.festiveGarland);
+  }
+
+  applyDecor(decor: DecorState) {
+    if (decor.textile !== this.textileStyle) {
+      this.textileStyle = decor.textile;
+      const seeds = [11, 23, 37, 52];
+      const pal = TEXTILE_PALETTES[decor.textile];
+      this.clothMats.forEach((m, i) => {
+        const prev = m.map;
+        m.map = textileTexture(seeds[i]!, 0.45, pal);
+        m.needsUpdate = true;
+        prev?.dispose();
+      });
+    }
+    if (decor.sign !== this.signStyle) {
+      this.signStyle = decor.sign;
+      this.signRedraw(decor.sign);
+    }
+    this.harvestGarland.visible = decor.garland === 'harvest';
+    this.festiveGarland.visible = decor.garland === 'festive';
   }
 
   update(dt: number, time: number, night: number, blocked: boolean, cook: THREE.Vector3) {

@@ -119,8 +119,8 @@ function yacana(): THREE.Mesh {
 }
 
 function peaks(): THREE.Mesh {
-  const rings = 84;
-  const segs = 420;
+  const rings = 52;
+  const segs = 220;
   const pos: number[] = [];
   const cols: number[] = [];
   const idx: number[] = [];
@@ -219,9 +219,8 @@ float cl(vec2 p) {
   float a = texture2D(uNoise, p * 0.0042 + vec2(uTime * 0.0006, uTime * 0.00025)).r;
   float b = texture2D(uNoise, p * 0.013 - vec2(uTime * 0.0009, 0.0)).r;
   float c = texture2D(uNoise, p * 0.034 + vec2(0.0, uTime * 0.0016)).r;
-  float e = texture2D(uNoise, p * 0.085 + vec2(uTime * 0.002, 0.0)).r;
   a = billow(a);
-  return a * 0.55 + (billow(b)) * 0.33 + (billow(c)) * 0.10 + (e - 0.5) * 0.05;
+  return a * 0.55 + billow(b) * 0.33 + billow(c) * 0.12;
 }
 void main() {
   float d = length(vW - cameraPosition);
@@ -319,8 +318,8 @@ export class Sky {
     const g = new THREE.BufferGeometry();
     const pos: number[] = [];
     const idx: number[] = [];
-    const rings = 74;
-    const segs = 190;
+    const rings = 48;
+    const segs = 128;
     for (let j = 0; j <= rings; j++) {
       const d = 8 + (j / rings) ** 1.9 * 480;
       for (let i = 0; i <= segs; i++) {

@@ -102,6 +102,9 @@ export abstract class Beast implements Animal {
   private resume: { name: string; opts: BehaviorOpts } | null = null;
   private readonly geos: THREE.InstancedBufferGeometry[];
   private viewDist = 6;
+  private animAcc = 0;
+  private animSkip = 0;
+  private animatedOnce = false;
   private readonly spec: Species;
 
   constructor(spec: Species, seed: number, paint: (v: Paint) => void) {
@@ -202,7 +205,21 @@ export abstract class Beast implements Animal {
     if (this.script.next().done) this.finish();
     this.locomote(this.dt);
     this.ch.step(this.dt);
-    this.animate(this.dt);
+    this.animAcc += this.dt;
+    const stride = !this.animatedOnce
+      ? 1
+      : this.viewDist > 22 * coatDetail.reach && coatDetail.fur < 0.7
+        ? 3
+        : this.viewDist > 12 * coatDetail.reach && coatDetail.fur < 0.5
+          ? 2
+          : 1;
+    if (++this.animSkip >= stride) {
+      this.animate(this.animAcc);
+      this.animAcc = 0;
+      this.animSkip = 0;
+      this.animatedOnce = true;
+    }
+    this.mesh.castShadow = this.viewDist < (coatDetail.fur < 0.4 ? 22 : 45);
     this.mesh.geometry = this.geos[this.viewDist > this.spec.size * (this.spec.nearBy ?? 5) * coatDetail.reach ? 1 : 0]!;
   }
 

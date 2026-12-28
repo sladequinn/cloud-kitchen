@@ -76,12 +76,56 @@ export function beadEyes(sep: number, r: number, o: { color?: ColorIn; glow?: nu
   return p.build();
 }
 
-export function arcEyes(sep: number, r: number, color: ColorIn = '#1b1216', glow = 0): THREE.BufferGeometry {
+/** Stylized illustrated human eyes: flat almond planes framed by crisp upper lashes, not protruding plastic marbles. */
+export function stylizedEyes(sep: number, r: number, o: { color?: ColorIn; glow?: number; tall?: number; toe?: number; shine?: number } = {}): THREE.BufferGeometry {
+  const p = new Part();
+  const col = o.color ?? '#1c1215';
+  const toe = o.toe ?? 0.24;
+  for (const s of [-1, 1]) {
+    // Flat almond eye plane angled gently to hug the cheekbone curvature.
+    p.add(ball(r, 12), {
+      color: col,
+      glow: o.glow ?? 0,
+      rough: 0.42,
+      scale: [1.08, o.tall ?? 0.92, 0.28],
+      pos: [s * sep, 0, 0],
+      rot: [0, s * toe, s * 0.07],
+    });
+    // Crisp winged upper lash curve framing the top lid.
+    p.add(
+      tube(
+        [
+          [-r * 1.15 * s, -r * 0.1, -r * 0.15],
+          [-r * 0.3 * s, r * 0.78, r * 0.14],
+          [r * 0.65 * s, r * 0.66, r * 0.08],
+          [r * 1.28 * s, r * 0.28, -r * 0.22],
+        ],
+        (t) => r * (0.16 + 0.12 * Math.sin(t * Math.PI)),
+        { segs: 5, rows: 9 },
+      ),
+      { color: col, rough: 0.55, pos: [s * sep, r * 0.12, r * 0.08], rot: [0, s * toe, 0] },
+    );
+    // Subtle single warm ivory glint (avoids glossy toy-bead double-dot glare).
+    const k = o.shine ?? 0.72;
+    if (k > 0) {
+      p.add(ball(r * 0.22 * k, 6), {
+        color: '#fff4df',
+        glow: 0.25,
+        rough: 0.4,
+        pos: [s * sep + r * 0.26, r * 0.28, r * 0.28],
+        scale: [1, 1, 0.35],
+      });
+    }
+  }
+  return p.build();
+}
+
+export function arcEyes(sep: number, r: number, color: ColorIn = '#1c1215', glow = 0): THREE.BufferGeometry {
   const p = new Part();
   for (const s of [-1, 1])
     p.add(
-      tube([[-r * 1.15, -r * 0.35, 0], [-r * 0.6, r * 0.35, r * 0.2], [0, r * 0.6, r * 0.28], [r * 0.6, r * 0.35, r * 0.2], [r * 1.15, -r * 0.35, 0]], r * 0.22, { segs: 6, rows: 12 }),
-      { color, glow, pos: [s * sep, 0, 0], rough: 0.4 },
+      tube([[-r * 1.15, -r * 0.28, 0], [-r * 0.58, r * 0.32, r * 0.16], [0, r * 0.54, r * 0.22], [r * 0.58, r * 0.32, r * 0.16], [r * 1.15, -r * 0.28, 0]], r * 0.19, { segs: 6, rows: 12 }),
+      { color, glow, pos: [s * sep, 0, 0], rough: 0.5 },
     );
   return p.build();
 }

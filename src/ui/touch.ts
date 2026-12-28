@@ -13,7 +13,10 @@ export type ActionGlyph =
   | 'rest'
   | 'pet'
   | 'sit'
-  | 'stand';
+  | 'stand'
+  | 'water'
+  | 'sparkle'
+  | 'decor';
 
 const ICONS: Record<ActionGlyph, string> = {
   hand: '<path d="M12 19V9a1.4 1.4 0 0 1 2.8 0v4.2M9.2 13V7.6a1.4 1.4 0 0 1 2.8 0V13M14.8 13.5v-3a1.4 1.4 0 0 1 2.8 0v4.8c0 3.7-2.4 6.2-5.9 6.2-3 0-5.1-1.8-6-4.7l-1.3-3.6a1.4 1.4 0 0 1 2.5-1.2L9.2 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -28,6 +31,9 @@ const ICONS: Record<ActionGlyph, string> = {
   pet: '<path d="M12 19.2s-6.5-4.1-6.5-8.4A3.8 3.8 0 0 1 12 8.1a3.8 3.8 0 0 1 6.5 2.7c0 4.3-6.5 8.4-6.5 8.4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   sit: '<path d="M6 12h12M7.5 12v6.5M16.5 12v6.5M5 15.5h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   stand: '<path d="M12 18V6m0 0-4.5 4.5M12 6l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  water: '<path d="M12 4.2c3.2 4.3 5.8 7.3 5.8 10.5a5.8 5.8 0 0 1-11.6 0c0-3.2 2.6-6.2 5.8-10.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  sparkle: '<path d="M12 3.8 14 9.5 19.8 11.5 14 13.5 12 19.2 10 13.5 4.2 11.5 10 9.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  decor: '<path d="M4.5 16.5 15.5 5.5l3 3-11 11H4.5v-3Zm8.5-8.5 3 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 
 const RUN_ICON =
@@ -40,6 +46,14 @@ const BACK_ICON =
 export function classifyAction(label: string): { text: string; glyph: ActionGlyph } {
   const low = label.toLowerCase();
   if (low.startsWith('stand up')) return { text: 'Stand up', glyph: 'stand' };
+  if (low.startsWith('water')) return { text: 'Water', glyph: 'water' };
+  if (low.startsWith('hot spring')) return { text: 'Spring', glyph: 'water' };
+  if (low.startsWith('collect')) return { text: 'Collect', glyph: 'pick' };
+  if (low.startsWith('sun-drying')) return { text: 'Sun rack', glyph: 'sparkle' };
+  if (low.startsWith('summit frost')) return { text: 'Frost', glyph: 'sparkle' };
+  if (low.startsWith('make an apacheta')) return { text: 'Offer', glyph: 'sparkle' };
+  if (low.startsWith('decorate')) return { text: 'Decorate', glyph: 'decor' };
+  if (low.startsWith('greet')) return { text: 'Greet', glyph: 'pet' };
   if (low.startsWith('dig')) return { text: 'Dig', glyph: 'dig' };
   if (low.startsWith('plant')) return { text: 'Plant', glyph: 'plant' };
   if (low.startsWith('pick up')) return { text: 'Pick up', glyph: 'pick' };

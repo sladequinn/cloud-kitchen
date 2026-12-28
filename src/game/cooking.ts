@@ -436,7 +436,7 @@ export class Cooking implements Activity {
     };
   }
 
-  // Oven: slide the tray in, watch it glow, take it out whenever.
+  // Oven: slide the tray in, watch it glow, crack huatia clay clods if roasting, then take it out.
   private oven(): Step {
     const env = this.env;
     const tray = new THREE.Group();
@@ -444,7 +444,9 @@ export class Cooking implements Activity {
     pan.castShadow = true;
     tray.add(pan);
     const items: THREE.Object3D[] = [];
-    if (this.recipe.look.style === 'roast') {
+    const clods: THREE.Mesh[] = [];
+    const st = this.recipe.look.style;
+    if (st === 'roast') {
       this.roots.concat(this.roots).slice(0, 5).forEach((t, i) => {
         const m = slice(t, 0, 1, 0.8);
         m.scale.setScalar(Math.min(1, 0.16 / t.shape.len));
@@ -452,6 +454,36 @@ export class Cooking implements Activity {
         m.rotation.y = i * 1.1;
         items.push(m);
       });
+      const clodMat = new THREE.MeshStandardMaterial({ color: 0x7a563b, roughness: 0.92 });
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU + 0.4;
+        const c = new THREE.Mesh(new THREE.DodecahedronGeometry(0.068, 1), clodMat);
+        c.scale.set(1.2, 0.72, 1.05);
+        c.position.set(Math.cos(a) * 0.065, 0.1, Math.sin(a) * 0.065);
+        c.rotation.set(i, i * 1.7, 0.4);
+        c.castShadow = true;
+        clods.push(c);
+        tray.add(c);
+      }
+    } else if (st === 'croquette') {
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU + 0.5;
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 12), new THREE.MeshStandardMaterial({ color: 0xe8b468, roughness: 0.58 }));
+        m.scale.set(1.4, 0.78, 0.92);
+        m.position.set(Math.cos(a) * 0.08, 0.044, Math.sin(a) * 0.08);
+        m.rotation.y = a + 0.8;
+        m.castShadow = true;
+        items.push(m);
+      }
+    } else if (st === 'corn') {
+      const cob = this.roots[0]!;
+      for (let i = 0; i < 2; i++) {
+        const m = slice(cob, 0.05, 0.95, 0.8);
+        m.scale.setScalar(0.86);
+        m.position.set(0, 0.052, (i - 0.5) * 0.11);
+        m.rotation.y = (i - 0.5) * 0.35;
+        items.push(m);
+      }
     } else {
       for (let i = 0; i < 4; i++) {
         const m = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.019, 10, 22), new THREE.MeshStandardMaterial({ color: 0xf0b264, roughness: 0.6 }));
@@ -468,7 +500,8 @@ export class Cooking implements Activity {
     let k = 0;
     let to = 0;
     let bake = 0;
-    let state: 'in' | 'bake' | 'out' = 'in';
+    let cracked = 0;
+    let state: 'in' | 'bake' | 'out' | 'crack' = 'in';
     env.rig.to({ pos: P(K.oven.x + 0.62, 1.62, K.oven.z + 2.25), look: P(K.oven.x + 0.02, 0.98, K.oven.z + 0.6), fov: 38 }, 1.1);
     const heat0 = env.kitchen.heat;
     return {
@@ -488,9 +521,9 @@ export class Cooking implements Activity {
         } else if (state === 'bake') {
           bake += dt;
           to = 1;
-          const ready = bake > 3.6;
+          const ready = bake > 3.2;
           const takeHint = env.ui.touch.enabled ? 'Tap anywhere to take it out. It will not burn' : 'Click, or tap E. It will not burn; nothing here does';
-          this.say('oven', clamp(bake / 3.6), ready ? takeHint : 'Listen to it crackle', ready ? 'Take it out when you like' : 'Baking');
+          this.say('oven', clamp(bake / 3.2), ready ? takeHint : 'Listen to it crackle', ready ? 'Take it out when you like' : 'Baking');
           if (Math.random() < dt * 7) env.par.emit({ pos: inn.clone().add(new THREE.Vector3(0, 0.28, 0.4)), spread: 0.12, size: 0.12, grow: 0.25, life: 1.7, alpha: 0.15, color: this.steam, vel: new THREE.Vector3(0, 0.36, 0.18) });
           if (Math.random() < dt * 5) env.par.emit({ pos: inn.clone().add(new THREE.Vector3(0, 0.1, 0.3)), spread: 0.15, size: 0.012, kind: 2, life: 1.1, alpha: 1, color: 0xffa040, vel: new THREE.Vector3((Math.random() - 0.5) * 0.2, 0.5, 0.25) });
           if (ready && (this.tap || inp.pointer.pressed)) {
@@ -498,11 +531,39 @@ export class Cooking implements Activity {
             to = 0;
             env.play('serve');
           }
-        } else {
+        } else if (state === 'out') {
           to = 0;
           if (Math.random() < dt * 14) env.par.emit({ pos: tray.position.clone(), spread: 0.12, size: 0.13, grow: 0.24, life: 1.6, alpha: 0.2, color: this.steam, vel: new THREE.Vector3(0, 0.4, 0) });
-          if (k < 0.04) return true;
+          if (k < 0.04) {
+            if (clods.length > 0) {
+              state = 'crack';
+            } else {
+              if (st === 'rings') {
+                env.par.burst(12, () => ({ pos: tray.position.clone().add(new THREE.Vector3(0, 0.08, 0)), spread: 0.12, size: 0.016, kind: 2, life: 0.9, alpha: 0.95, color: 0xffc84e, vel: new THREE.Vector3((Math.random() - 0.5) * 0.35, 0.4, (Math.random() - 0.5) * 0.35) }));
+              }
+              return true;
+            }
+          }
           this.say('oven', undefined, 'Careful, it’s hot. Not really; you have good hands', 'There');
+        } else {
+          // Crack open the hot huatia clay clods to release steam.
+          to = 0;
+          if (Math.random() < dt * 12) env.par.emit({ pos: tray.position.clone().add(new THREE.Vector3(0, 0.08, 0)), spread: 0.12, size: 0.12, grow: 0.24, life: 1.5, alpha: 0.2, color: this.steam, vel: new THREE.Vector3(0, 0.35, 0) });
+          if (this.tap || inp.pointer.pressed) {
+            const c = clods[cracked];
+            if (c) {
+              c.visible = false;
+              cracked++;
+              env.play('chop');
+              env.par.burst(10, () => ({ pos: tray.position.clone().add(c.position), spread: 0.06, size: 0.018, kind: 1, life: 0.55, gravity: 3.2, alpha: 0.95, color: 0x7c5334, vel: new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.65, (Math.random() - 0.5) * 0.7) }));
+              env.par.burst(5, () => ({ pos: tray.position.clone().add(c.position), spread: 0.08, size: 0.12, grow: 0.2, life: 1.3, alpha: 0.26, color: this.steam, vel: new THREE.Vector3(0, 0.5, 0) }));
+            }
+            if (cracked >= clods.length) {
+              env.play('pluck');
+              return true;
+            }
+          }
+          this.say('oven', cracked / clods.length, env.ui.touch.enabled ? 'Tap to crack open the hot clay clods' : 'Click or tap E to crack open the hot clay clods', 'Crack the huatia');
         }
         k = damp(k, to, state === 'out' ? 3.4 : 6, dt);
         tray.position.lerpVectors(out, inn, k);
@@ -529,6 +590,7 @@ export class Cooking implements Activity {
     showStages(p, 0, 9);
     this.aim(PLATE, 0.54, 0.46, 0.08, -0.08, 36);
     let n = 0;
+    let salted = false;
     let t = 9;
     let end = 0;
     return {
@@ -536,21 +598,45 @@ export class Cooking implements Activity {
       update: (dt) => {
         t += dt;
         const max = p.stages.length;
-        if (!end && t > 0.3 && (env.input.pointer.pressed || this.tap)) {
-          n++;
-          t = 0;
-          env.play(n === max ? 'pluck' : 'plant');
-          if (n === max) end = 0.001;
+        if (!end && t > 0.28 && (env.input.pointer.pressed || this.tap)) {
+          if (n < max) {
+            n++;
+            t = 0;
+            env.play('plant');
+          } else if (!salted) {
+            salted = true;
+            end = 0.001;
+            env.play('pluck');
+            const isSweet = this.recipe.tags.includes('sweet');
+            env.par.burst(18, () => ({
+              pos: PLATE.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.14, 0.22 + Math.random() * 0.05, (Math.random() - 0.5) * 0.14)),
+              spread: 0.02,
+              size: 0.011,
+              kind: 2,
+              life: 0.75,
+              gravity: 1.6,
+              alpha: 0.98,
+              color: isSweet ? 0xf8d47c : 0xffcfd6,
+              vel: new THREE.Vector3((Math.random() - 0.5) * 0.15, -0.1, (Math.random() - 0.5) * 0.15),
+            }));
+          }
         }
         showStages(p, n, t);
         if (n && Math.random() < dt * 7) env.par.emit({ pos: PLATE.clone().add(new THREE.Vector3(0, 0.12, 0.02)), spread: 0.09, size: 0.08, grow: 0.15, life: 2.0, alpha: 0.17, color: this.steam, vel: new THREE.Vector3(0, 0.24, 0) });
         if (end) {
           end += dt;
           p.root.rotation.y = damp(p.root.rotation.y, 0.5, 2, dt);
-          env.ui.tool({ title: this.recipe.name, hint: 'Smells like someone should eat it' });
-          return end > 2.1;
+          env.ui.tool({ title: this.recipe.name, hint: this.recipe.special ? 'Chef’s Special — smells wonderful' : 'Smells like someone should eat it' });
+          return end > 1.9;
         }
-        this.say('plate', n / max);
+        if (n >= max) {
+          const isSweet = this.recipe.tags.includes('sweet');
+          const label = isSweet ? 'Dust with warm spice' : 'Pinch of Andean pink salt';
+          const hint = env.ui.touch.enabled ? 'Tap for the finishing flourish' : 'Click or tap E for the finishing flourish';
+          this.say('plate', max / (max + 1), hint, label);
+        } else {
+          this.say('plate', n / (max + 1));
+        }
         return false;
       },
       dispose: () => {

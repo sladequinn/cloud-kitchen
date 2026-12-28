@@ -52,6 +52,7 @@ const KEYS: Key[] = [
 
 const cA = new THREE.Color();
 const cB = new THREE.Color();
+const UP_Y = new THREE.Vector3(0, 1, 0);
 const col = (a: number, b: number, t: number, out: THREE.Color) => out.copy(cA.set(a)).lerp(cB.set(b), t);
 
 export class Daylight {
@@ -73,6 +74,8 @@ export class Daylight {
   /** Extra star brilliance from the clear-stars blessing, thinner fog included. */
   clarity = 0;
   private lightDir = new THREE.Vector3(0, 1, 0);
+  private readonly tmpRight = new THREE.Vector3();
+  private readonly tmpUp = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
     scene.add(this.sun, this.sun.target, this.hemi);
@@ -92,6 +95,7 @@ export class Daylight {
   setShadowSize(n: number) {
     this.sun.castShadow = n > 0;
     if (!n) return;
+    this.sun.shadow.radius = n <= 1024 ? 1.5 : 2.4;
     this.sun.shadow.mapSize.set(n, n);
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null as never;
@@ -129,8 +133,8 @@ export class Daylight {
     if (this.lightDir.y < 0.1) this.lightDir.setY(0.1).normalize();
 
     const texel = 68 / (this.sun.shadow.mapSize.x || 2048);
-    const right = new THREE.Vector3(0, 1, 0).cross(this.lightDir).normalize();
-    const up = this.lightDir.clone().cross(right);
+    const right = this.tmpRight.crossVectors(UP_Y, this.lightDir).normalize();
+    const up = this.tmpUp.crossVectors(this.lightDir, right);
     const snap = (v: number) => Math.round(v / (texel * 4)) * texel * 4;
     const f = this.sun.target.position;
     const r0 = snap(focus.dot(right));

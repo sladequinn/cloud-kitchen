@@ -1,6 +1,7 @@
 import './style.css';
-import { BLESSINGS, DISHES, HERBS, isTuber, nameOf, TUBERS, tuber, type Dish } from '../content';
-import { type GameState, pantry, type Quality, type Settings, type TouchMode } from '../game/state';
+import { BLESSINGS, DECOR_CATALOG, DISHES, HERBS, isGrowableTuber, isTuber, nameOf, TUBERS, tuber, type Dish } from '../content';
+import { type DecorState, type GameState, pantry, type Quality, type Settings, type TouchMode } from '../game/state';
+import { PLOTS } from '../world/layout';
 import type * as THREE from 'three';
 import { TouchControls } from './touch';
 
@@ -63,6 +64,7 @@ export class UI {
   modal: HTMLElement | null = null;
   openJournal: () => void = () => {};
   openSettings: () => void = () => {};
+  openDecorate: () => void = () => {};
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -98,20 +100,29 @@ export class UI {
     void phase;
   }
   setBasket(s: GameState) {
-    const k = JSON.stringify(s.basket);
+    const k = `${JSON.stringify(s.basket)}|${s.water}`;
     if (k === this.basketKey) return;
     this.basketKey = k;
-    this.basket.replaceChildren(
-      ...Object.entries(s.basket).map(([id, n]) => {
-        const e = h('div', 'it');
-        const img = document.createElement('img');
-        img.src = this.icons.get(id) ?? '';
-        img.alt = nameOf(id);
-        e.title = nameOf(id);
-        e.append(img, h('i', '', `×${n}`));
-        return e;
-      }),
-    );
+    const kids: HTMLElement[] = [];
+    if (s.water > 0) {
+      const pill = h('div', 'water-pill');
+      pill.title = 'Watering gourd (refill at the hot spring)';
+      pill.append(
+        html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3.2 4.4 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.8-6.6 6-11Z" fill="currentColor"/></svg>`),
+        h('span', '', `${s.water}/5`),
+      );
+      kids.push(pill);
+    }
+    for (const [id, n] of Object.entries(s.basket)) {
+      const e = h('div', 'it');
+      const img = document.createElement('img');
+      img.src = this.icons.get(id) ?? '';
+      img.alt = nameOf(id);
+      e.title = nameOf(id);
+      e.append(img, h('i', '', `×${n}`));
+      kids.push(e);
+    }
+    this.basket.replaceChildren(...kids);
   }
 
   prompt(p: { label: string; sub?: string; passive?: boolean; key?: string } | null, at?: THREE.Vector3, cam?: THREE.Camera) {
@@ -231,7 +242,7 @@ export class UI {
   }
 
   seeds(s: GameState, level: number, pickFn: (id: string) => void, cancel: () => void) {
-    const list = pantry(s).filter(([id]) => isTuber(id));
+    const list = pantry(s).filter(([id]) => isGrowableTuber(id));
     const fits = (id: string) => {
       const t = tuber(id)!;
       return level >= t.home[0] && level <= t.home[1];
@@ -239,16 +250,74 @@ export class UI {
     const first = list.find(([id]) => fits(id)) ?? list[0];
     this.show(
       h('div', 'panel sheet on', h('div', 'in',
-        h('div', 'top', h('h2', '', 'Plant a seed potato'), h('div', 'note', `This is ${levelNames[level]}. A teal dot marks what loves it here; the rest will still grow.`)),
+        h('div', 'top', h('h2', '', 'Plant a seed crop'), h('div', 'note', `This is ${levelNames[level]}. A teal dot marks crops that yield an heirloom harvest here; the rest will still grow.`)),
         h('div', 'items', ...list.map(([id, n]) => this.itemButton(id, n, first?.[0] === id, fits(id), () => pickFn(id)))),
         h('div', 'foot', button('btn alt', 'Not now', cancel, 'Esc'), first ? button('btn', `Plant ${nameOf(first[0])}`, () => pickFn(first[0]), 'E') : null))),
     );
     this.onKeyAct = () => (first ? pickFn(first[0]) : cancel());
   }
 
-  cookSheet(s: GameState, chosen: string[], match: (parts: string[]) => { name: string; blurb: string; dish: Dish | null } | null, wants: { who: string; dishes: string[]; text: string } | null, on: { change: (parts: string[]) => void; go: () => void; cancel: () => void }) {
+  pickItem(title: string, note: string, items: [string, number][], pickFn: (id: string) => void, cancel: () => void) {
+    const first = items[0];
+    this.show(
+      h('div', 'panel sheet on', h('div', 'in',
+        h('div', 'top', h('h2', '', title), h('div', 'note', note)),
+        h('div', 'items', ...items.map(([id, n]) => this.itemButton(id, n, first?.[0] === id, false, () => pickFn(id)))),
+        h('div', 'foot', button('btn alt', 'Not now', cancel, 'Esc'), first ? button('btn', `Choose ${nameOf(first[0])}`, () => pickFn(first[0]), 'E') : null))),
+    );
+    this.onKeyAct = () => (first ? pickFn(first[0]) : cancel());
+  }
+
+  decorate(current: DecorState, onChange: (next: DecorState) => void, done: () => void) {
+    const sections: { key: keyof DecorState; label: string }[] = [
+      { key: 'textile', label: 'Kitchen & Bench Textiles' },
+      { key: 'lantern', label: 'Lantern Glow' },
+      { key: 'garland', label: 'Eaves Garland' },
+      { key: 'sign', label: 'Kitchen Sign' },
+    ];
+    const body = h(
+      'div',
+      'decor-groups',
+      ...sections.map(({ key, label }) =>
+        h(
+          'div',
+          'decor-group',
+          h('h3', '', label),
+          h(
+            'div',
+            'decor-grid',
+            ...DECOR_CATALOG[key].map((opt) => {
+              const active = current[key] === opt.id;
+              const b = button(`decor-btn${active ? ' sel' : ''}`, '', () => onChange({ ...current, [key]: opt.id } as DecorState));
+              const sw = h('span', 'swatch');
+              sw.style.background = opt.swatch;
+              b.append(sw, h('span', 'decor-copy', h('b', '', opt.name), h('small', '', opt.note)));
+              return b;
+            }),
+          ),
+        ),
+      ),
+    );
+    const prevScroll = this.modal?.querySelector('.in')?.scrollTop ?? 0;
+    const box = h(
+      'div',
+      'panel sheet decor-sheet on',
+      h('div', 'in',
+        h('div', 'top', h('h2', '', 'Decorate the Kitchen'), h('div', 'note', 'Changes appear live across your kitchen, lanterns, and overlook bench.')),
+        body,
+        h('div', 'foot', button('btn', 'Done', done, 'Esc')),
+      ),
+    );
+    if (this.modal?.classList.contains('decor-sheet')) box.style.animation = 'none';
+    this.show(box);
+    box.querySelector('.in')!.scrollTop = prevScroll;
+    this.onKeyAct = done;
+  }
+
+  cookSheet(s: GameState, chosen: string[], match: (parts: string[]) => { name: string; blurb: string; dish: Dish | null; tags: string[]; special?: boolean } | null, wants: { who: string; dishes: string[]; text: string } | null, on: { change: (parts: string[]) => void; go: () => void; cancel: () => void }) {
     const stock = pantry(s);
     const m = match(chosen);
+    const heirloomUsed = chosen.some((id) => (s.heirloom[id] ?? 0) > 0);
     const count = (id: string) => (stock.find(([k]) => k === id)?.[1] ?? 0) - chosen.filter((c) => c === id).length;
     const toggle = (id: string) => {
       if (chosen.includes(id)) on.change(chosen.filter((c) => c !== id));
@@ -264,17 +333,28 @@ export class UI {
       return out;
     };
     const ideas = DISHES.map((d) => ({ d, parts: fill(d), want: wants?.dishes.includes(d.id) ?? false })).sort((a, b) => Number(b.want) - Number(a.want) || Number(!!b.parts) - Number(!!a.parts));
+    const summary = m
+      ? h(
+          'span',
+          'cook-summary',
+          h('b', '', m.name),
+          m.special ? h('span', 'badge-special', 'Chef’s Special') : null,
+          heirloomUsed ? h('span', 'badge-heirloom', 'Heirloom') : null,
+          `  ${m.blurb}`,
+          m.special && m.tags.length ? h('small', 'cook-tags', ` (${m.tags.slice(0, 3).join(' · ')})`) : null,
+        )
+      : h('span', '', 'Choose 1–3 ingredients for a classic recipe or your own Chef’s Special.');
     const box = h('div', 'panel sheet on', h('div', 'in',
-      h('div', 'top', h('h2', '', 'What shall we cook?'), h('div', 'note', wants ? `${wants.who}: “${wants.text}”` : 'Pick up to three things. Anything you make will be edible.')),
+      h('div', 'top', h('h2', '', 'What shall we cook?'), h('div', 'note', wants ? `${wants.who}: “${wants.text}”` : 'Pick up to three things — classic dishes or your own Chef’s Special.')),
       h('div', 'cols',
-        h('div', 'items', ...(stock.length ? stock.map(([id, n]) => this.itemButton(id, n, chosen.includes(id), false, () => toggle(id))) : [h('div', 'note', 'The larder is bare. The terraces are not.')])),
+        h('div', 'items', ...(stock.length ? stock.map(([id, n]) => this.itemButton(id, n, chosen.includes(id), (s.heirloom[id] ?? 0) > 0, () => toggle(id))) : [h('div', 'note', 'The larder is bare. The terraces are not.')])),
         h('div', 'ideas', ...ideas.map(({ d, parts, want }) => {
           const b = button(`idea${want ? ' want' : ''}`, d.name, () => parts && on.change(parts));
           b.append(h('small', '', parts ? d.blurb : `Needs ${d.wants.map((w) => (w.includes('*') ? 'any tuber' : nameOf(w[0]!))).join(' + ')}`));
           b.disabled = !parts;
           return b;
         }))),
-      h('div', 'foot', h('span', '', m ? h('b', '', m.name) : 'Choose something to begin.', m ? `  ${m.blurb}` : ''), button('btn alt', 'Leave', on.cancel, 'Esc'), (() => {
+      h('div', 'foot', summary, button('btn alt', 'Leave', on.cancel, 'Esc'), (() => {
         const b = button('btn', 'Start cooking', on.go, 'E');
         b.disabled = !m;
         return b;
@@ -303,9 +383,101 @@ export class UI {
       return d;
     };
     if (tab === 'Potatoes') {
-      page.append(h('div', 'grid', ...TUBERS.map((t) => entry(s.found.includes(t.id), pic(t.id), t.name, t.meaning, `${t.note} ${t.taste}`, `Something grows on ${levelNames[t.home[0]]}.`)), ...HERBS.map((t) => entry(s.found.includes(t.id), pic(t.id), t.name, 'herb', t.note, 'A herb, by the kitchen.'))));
+      page.append(
+        h(
+          'div',
+          'grid',
+          ...TUBERS.map((t) => {
+            const hCount = s.heirloom[t.id] ?? 0;
+            const sub = t.processed
+              ? `${t.meaning} · cured`
+              : `${t.meaning}${hCount ? ` · ★ Heirloom ×${hCount}` : ''}`;
+            const hidden = t.processed
+              ? t.id === 'oca-dulce'
+                ? 'Dry fresh Oca on the sun rack beside the kitchen.'
+                : 'Leave any potato overnight on the summit frost stones.'
+              : `Something grows on ${levelNames[t.home[0]]}.`;
+            return entry(s.found.includes(t.id), pic(t.id), t.name, sub, `${t.note} ${t.taste}`, hidden);
+          }),
+          ...HERBS.map((t) => entry(s.found.includes(t.id), pic(t.id), t.name, 'herb', t.note, 'A herb, by the kitchen.')),
+        ),
+      );
     } else if (tab === 'Dishes') {
       page.append(h('div', 'grid', ...DISHES.map((d) => entry(s.dishes.includes(d.id), dot(d.look.sauce), d.name, d.tags.filter((x) => x !== 'tea').slice(0, 3).join(', '), d.blurb, `Try ${d.wants.map((w) => (w.includes('*') ? 'any tuber' : w.slice(0, 2).map((x) => (s.found.includes(x) ? nameOf(x) : 'something new')).join(' or '))).join(' with ')}.`))));
+    } else if (tab === 'Terraces') {
+      const cap = (v: string) => v[0]!.toUpperCase() + v.slice(1);
+      const rows = [6, 5, 4, 3, 2, 1, 0].map((lv) => {
+        const plots = PLOTS.filter((p) => p.bed.level === lv);
+        let ready = 0;
+        let growing = 0;
+        let empty = 0;
+        for (const p of plots) {
+          const st = s.plots[p.id]!;
+          if (!st.crop) empty++;
+          else if (st.growth >= 1) ready++;
+          else growing++;
+        }
+        const loves = TUBERS.filter((t) => !t.processed && lv >= t.home[0] && lv <= t.home[1]);
+        const stations: HTMLElement[] = [];
+        if (lv === 6) {
+          stations.push(
+            h('span', `station-tag${s.frostStone?.ready ? ' ready' : ''}`, s.frostStone?.ready ? 'Frost Stones: Chuño ready!' : s.frostStone ? 'Frost Stones: freezing overnight' : 'Summit Frost Stones'),
+            h('span', `station-tag${s.offering ? ' active' : ''}`, s.offering ? `Apacheta: ${s.offering.name} offered` : 'Apacheta Cairn'),
+          );
+        }
+        if (lv === 3) {
+          stations.push(
+            h('span', `station-tag${s.sunRack?.ready ? ' ready' : ''}`, s.sunRack?.ready ? 'Sun Rack: Sun-Sweet Oca ready!' : s.sunRack ? 'Sun Rack: oca drying' : 'Sun-Drying Rack'),
+            h('span', 'station-tag', `Hot Spring · Gourd ${s.water}/5`),
+          );
+        }
+        return h(
+          'div',
+          'terrace-row',
+          h(
+            'div',
+            'terrace-head',
+            h('b', '', lv === 6 ? 'Terrace 7 & Summit' : `Terrace ${lv + 1} — ${cap(levelNames[lv]!)}`),
+            h('span', 'terrace-stats', `${ready} ready · ${growing} growing · ${empty} open`),
+          ),
+          stations.length ? h('div', 'terrace-stations', ...stations) : null,
+          h(
+            'div',
+            'terrace-crops',
+            h('small', '', 'Heirloom here: '),
+            ...loves.map((t) => {
+              const known = s.found.includes(t.id);
+              const tag = h('span', `crop-tag${known ? '' : ' unk'}`);
+              if (known) tag.append(pic(t.id));
+              tag.append(known ? t.name : 'Undiscovered');
+              return tag;
+            }),
+          ),
+        );
+      });
+      const animals = ['capybara', 'alpaca', 'llama', 'vizcacha'].map((kind) => {
+        const bond = s.bonds[kind] ?? 0;
+        const gifts = Math.floor(bond / 3);
+        const pip = bond % 3;
+        return h(
+          'div',
+          'bond-card',
+          h('b', '', cap(kind)),
+          h('div', 'bond-hearts', '♥'.repeat(pip) + '♡'.repeat(3 - pip)),
+          h('small', '', gifts ? `${bond} treats · ${gifts} wild gift${gifts === 1 ? '' : 's'}` : `${bond}/3 treats to next gift`),
+        );
+      });
+      const decorBtn = button('btn', 'Decorate Kitchen', () => {
+        this.close();
+        this.openDecorate();
+      });
+      page.append(
+        h('div', 'terrace-list', ...rows),
+        h('div', 'terrace-foot',
+          h('div', 'bond-section', h('h3', '', 'Animal Friends'), h('div', 'bond-grid', ...animals)),
+          h('div', 'decor-callout', h('h3', '', 'Kitchen Style'), h('p', '', 'Swap woven textiles, lantern glow, eaves garlands, and sign art anytime.'), decorBtn),
+        ),
+      );
     } else if (tab === 'Guests') {
       page.append(h('div', 'grid', ...guests.map((g) => {
         const n = s.met[g.id] ?? 0;
@@ -314,7 +486,7 @@ export class UI {
     } else {
       page.append(h('div', 'grid', ...Object.entries(BLESSINGS).map(([id, b]) => entry(s.blessingsSeen.includes(id), dot('#e2b04c'), b.name, s.active.some((a) => a.replace('~', '') === id) ? 'with you today' : '', b.dawn, 'A kindness you have not been paid yet.'))));
     }
-    const box = h('div', 'veil on', h('div', 'panel book', h('header', '', h('h2', '', 'Journal'), ...['Potatoes', 'Dishes', 'Guests', 'Blessings'].map((t) => button(`tab${t === tab ? ' sel' : ''}`, t, () => this.journal(s, guests, done, t))), button('btn alt', 'Close', done, 'J')), page));
+    const box = h('div', 'veil on', h('div', 'panel book', h('header', '', h('h2', '', 'Journal'), ...['Potatoes', 'Dishes', 'Terraces', 'Guests', 'Blessings'].map((t) => button(`tab${t === tab ? ' sel' : ''}`, t, () => this.journal(s, guests, done, t))), button('btn alt', 'Close', done, 'J')), page));
     this.show(box);
     this.onKeyAct = done;
   }
@@ -376,7 +548,7 @@ export class UI {
       armed = true;
       over.textContent = 'Erase the old one?';
     });
-    const e = h('div', 'title on', h('h1', '', 'Small', document.createElement('br'), 'Potatoes'), h('div', 'sub', 'Cloud Kitchen'), h('div', 'rule'), h('div', 'go', button('btn', has ? 'Back to the ridge' : 'Begin the morning', on.start, 'E'), has && over, button('btn alt', 'Settings', on.settings)), h('div', 'fine', 'Nothing here is in a hurry. Sound is lovely with headphones.'));
+    const e = h('div', 'title on', h('h1', '', 'Small', document.createElement('br'), 'Potatoes'), h('div', 'sub', 'Cloud Kitchen'), h('div', 'rule'), h('div', 'go', button('btn', has ? 'Back to the ridge' : 'Begin the morning', on.start, 'E'), has && over, button('btn alt', 'Settings', on.settings)));
     this.show(e);
     this.onKeyAct = on.start;
   }

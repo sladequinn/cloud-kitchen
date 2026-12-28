@@ -241,6 +241,25 @@ export function drawFace(t: Tuber, size = 256): HTMLCanvasElement {
     g.lineWidth = 8;
     wob(100, 6, 9, 1);
     g.stroke();
+  } else if (t.pattern === 'kernel') {
+    // Plump ring of Andean corn kernels radiating around a pale pith core.
+    g.globalAlpha = 0.95;
+    const nK = 14;
+    for (let i = 0; i < nK; i++) {
+      const a = (i / nK) * TAU;
+      g.save();
+      g.translate(128 + Math.cos(a) * 84, 128 + Math.sin(a) * 84);
+      g.rotate(a);
+      g.fillStyle = i % 2 ? t.skin : t.flesh2;
+      g.beginPath();
+      g.ellipse(0, 0, 26, 17, 0, 0, TAU);
+      g.fill();
+      g.restore();
+    }
+    g.fillStyle = t.flesh;
+    g.beginPath();
+    g.arc(128, 128, 48, 0, TAU);
+    g.fill();
   }
   g.globalAlpha = 1;
   g.restore();

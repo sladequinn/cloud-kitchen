@@ -98,11 +98,11 @@ export interface BedDef {
 }
 export const BEDS: BedDef[] = [
   { id: 'l0a', level: 0, x0: -12.5, x1: -4.6, s: 23, crop: ['camote'] },
-  { id: 'l0b', level: 0, x0: 4.4, x1: 12.4, s: 23, crop: ['amarilla'] },
+  { id: 'l0b', level: 0, x0: 4.4, x1: 12.4, s: 23, crop: ['amarilla', 'choclo'] },
   { id: 'l1a', level: 1, x0: -11.4, x1: -4.4, s: 16.7, crop: ['amarilla', 'peruanita'] },
   { id: 'l1b', level: 1, x0: 5.4, x1: 13.2, s: 16.7, crop: ['peruanita'] },
   { id: 'l2a', level: 2, x0: -11, x1: -4.4, s: 10.7, crop: ['huayro'] },
-  { id: 'l2b', level: 2, x0: 4.6, x1: 12.4, s: 10.7, crop: ['huayro', 'peruanita'] },
+  { id: 'l2b', level: 2, x0: 4.6, x1: 12.4, s: 10.7, crop: ['huayro', 'maiz-morado'] },
   { id: 'herbs', level: 3, x0: -8.6, x1: -3.4, s: 4.7, crop: ['muna', 'huacatay', 'hierba-luisa', 'manzanilla'] },
   { id: 'l4a', level: 4, x0: -12.6, x1: -7, s: -8.8, crop: ['olluco'] },
   { id: 'l4b', level: 4, x0: 0.6, x1: 8.2, s: -8.8, crop: ['puma-maki'] },

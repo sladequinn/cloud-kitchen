@@ -134,7 +134,8 @@ const FRAG_EMISSIVE = /* glsl */ `
   float glow = vSurf.z * (1.0 + uPulse);
   totalEmissiveRadiance += diffuseColor.rgb * glow * mix(0.45, 1.0, uNight);
   // Moonlit rim and a little self-colour, so dark wool and stone still read against indigo fog.
-  float rim = pow(1.0 - facing, 3.0);
+  float rim1 = 1.0 - facing;
+  float rim = rim1 * rim1 * rim1;
   totalEmissiveRadiance += uNight * (rim * mix(vec3(0.10, 0.14, 0.34), diffuseColor.rgb, 0.35) * 0.55 + diffuseColor.rgb * 0.045);
   totalEmissiveRadiance += uMistColor * gEdge * mix(0.35, 0.9, uNight);
   if (vGrain > 5.5 && vGrain < 6.5) totalEmissiveRadiance += diffuseColor.rgb * rim * 0.4;
@@ -306,7 +307,9 @@ export function haloMaterial(color: THREE.ColorRepresentation): THREE.MeshStanda
       .replace(
         '#include <opaque_fragment>',
         `float hr = clamp(1.0 - length(vQ), 0.0, 1.0);
-        gl_FragColor = vec4(emissive * (hr * hr * 0.55 + pow(hr, 7.0) * 0.8) * opacity, 1.0);`,
+        float hr2 = hr * hr;
+        float hr4 = hr2 * hr2;
+        gl_FragColor = vec4(emissive * (hr2 * 0.55 + hr4 * hr2 * hr * 0.8) * opacity, 1.0);`,
       );
   };
   material.customProgramCacheKey = () => 'small-potatoes-guest-halo';

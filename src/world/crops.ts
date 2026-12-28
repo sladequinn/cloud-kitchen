@@ -12,11 +12,14 @@ export interface PlotView {
   /** 0 just sown .. 1 ready. */
   growth: number;
   giant?: number;
+  watered?: boolean;
 }
 const M = new THREE.Matrix4();
 const Q = new THREE.Quaternion();
 const Y = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const DRY_SOIL = new THREE.Color(0xffffff);
+const WET_SOIL = new THREE.Color(0x887264);
 
 const seedOf = (id: string) => id.length * 7 + id.charCodeAt(1);
 
@@ -83,10 +86,12 @@ export class Crops {
       if (v.crop && !hide) {
         const k = v.giant ? 1.2 + v.giant * 0.9 : 0.72 + v.growth * 0.28;
         this.mounds.setMatrixAt(i, M.compose(new THREE.Vector3(p.x + jx, p.y + 0.01, p.z + jz), Q.setFromAxisAngle(Y, i * 1.9), new THREE.Vector3(k, k * 0.42, k)));
+        this.mounds.setColorAt(i, v.watered ? WET_SOIL : DRY_SOIL);
       } else this.mounds.setMatrixAt(i, ZERO);
       if (!v.crop || hide) return;
       const mature = v.growth >= 1;
-      const mesh = (mature ? this.grown : this.young).get(v.crop)!;
+      const mesh = (mature ? this.grown : this.young).get(v.crop);
+      if (!mesh) return;
       const s = (mature ? 1.08 : 0.24 + v.growth * 0.7) * (0.9 + noise2(i * 2.7, 4.4) * 0.3) * (v.giant ? 1.45 : 1);
       const c = n.get(mesh) ?? 0;
       const lean = this.shake.get(p.id) ?? 0;
@@ -106,6 +111,7 @@ export class Crops {
       m.instanceMatrix.needsUpdate = true;
     }
     this.mounds.instanceMatrix.needsUpdate = true;
+    if (this.mounds.instanceColor) this.mounds.instanceColor.needsUpdate = true;
   }
 }
 

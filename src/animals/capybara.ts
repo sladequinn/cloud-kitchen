@@ -41,6 +41,8 @@ function sculpt(coarse: boolean): Shape {
   s.coarse = coarse;
   s.limb('pelvis', [0, 0.385, -0.25], [0, 0.375, 0.2], 0.225, 0.2, { to: 'chest', k: 0.1, scale: [0.96, 1, 1] });
   s.blob('pelvis', [0, 0.36, -0.3], 0.2, { k: 0.12 });
+  // Small stubby vestigial tail tucked neatly at the rump.
+  s.limb('pelvis', [0, 0.32, -0.46], [0, 0.285, -0.535], 0.042, 0.024, { k: 0.035 });
   s.blob('body', [0, 0.32, -0.03], 0.215, { k: 0.12, scale: [1.02, 0.9, 1.2] });
   s.limb('chest', [0, 0.4, 0.24], [0, 0.5, 0.4], 0.175, 0.135, { to: 'neck1', k: 0.1 });
   // A long, deep, blunt head: the muzzle ends like a shoebox with rounded corners.
@@ -75,12 +77,12 @@ function sculpt(coarse: boolean): Shape {
 
   const q = coarse ? 1.6 : 1;
   s.skin(
-    [-0.3, -0.02, -0.56],
+    [-0.3, -0.02, -0.6],
     [0.3, 0.72, 0.8],
     {
       x: (x) => q * (x < 0.09 ? 0.021 : 0.028),
       y: (y) => q * (y < 0.08 ? 0.02 : y > 0.42 ? 0.021 : 0.044),
-      z: (z) => q * (z > 0.38 ? 0.022 : z > 0.2 || z < -0.2 ? 0.032 : 0.062),
+      z: (z) => q * (z > 0.38 || z < -0.42 ? 0.022 : z > 0.2 || z < -0.2 ? 0.032 : 0.062),
     },
     { tag: 'skin', mat: MAT.fur },
     0.022,

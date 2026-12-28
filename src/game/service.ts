@@ -38,6 +38,7 @@ const TRAVELER_ORDER = ['tourist', 'hiker', 'weaver', 'muleteer'];
 /** Dishes a guest may ask for by name in an order line. */
 const NAMED: [RegExp, string][] = [
   [/causa/i, 'causa'], [/ocopa/i, 'ocopa'], [/chamomile/i, 'manzanilla-tea'], [/mu[ñn]a/i, 'mate-de-muna'], [/picarones|sweet!/i, 'picarones'], [/olluquito|thin and long/i, 'olluquito'],
+  [/rellena/i, 'papa-rellena'], [/mazamorra/i, 'mazamorra-de-oca'], [/chu[ñn]o/i, 'sopa-de-chuno'], [/choclo|corn/i, 'choclo-con-queso'], [/chicha|purple/i, 'chicha-morada'],
   [/in the ground/i, 'huatia'], [/golden one|yellow/i, 'papa-huancaina'], [/ají/i, 'picante-de-papa'], [/broth|soup/i, 'locro'], [/layers/i, 'causa'], [/a tea|tea\?/i, 'te-hierba-luisa'],
 ];
 
@@ -214,6 +215,8 @@ export class Service {
     s.carrying = null;
     const liked = v.def.appetite.dishes.includes(c.dish) || c.tags.some((t) => v.def.appetite.flavors.includes(t));
     const exact = c.dish === v.order;
+    const heirloom = !!c.heirloom;
+    const special = !!c.special;
     this.face(v);
     v.phase = 'eating';
     if (v.spot.kind === 'stool') {
@@ -223,11 +226,37 @@ export class Service {
       v.plate = plate;
     }
     env.play('serve');
+    if (heirloom) {
+      env.par.burst(18, () => ({
+        pos: v.spot.pos.clone().add(new THREE.Vector3(0, 1.1, 0)),
+        spread: 0.45,
+        size: 0.036,
+        kind: 2,
+        life: 2.1,
+        alpha: 1,
+        color: 0xffe27a,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.7),
+        drag: 0.7,
+      }));
+    }
     const odd = v.def.oddDishLines[(v.nth - 1) % v.def.oddDishLines.length]!;
-    env.ui.toast(exact ? `Exactly the ${c.name} ${v.def.name} was hoping for.` : liked ? `${v.def.name} leans into the steam.` : `${v.def.name}: “${odd}”`, 5);
+    const msg = exact && heirloom
+      ? `Heirloom ${c.name}! ${v.def.name} beams at the very first bite.`
+      : exact
+        ? `Exactly the ${c.name} ${v.def.name} was hoping for.`
+        : heirloom
+          ? `Heirloom harvest — ${v.def.name} notices right away and leans into the steam.`
+          : special && liked
+            ? `${v.def.name} smiles warmly at your Chef’s Special, ${c.name}.`
+            : liked
+              ? `${v.def.name} leans into the steam.`
+              : special
+                ? `${v.def.name} tries your Chef’s Special curiously: “${odd}”`
+                : `${v.def.name}: “${odd}”`;
+    env.ui.toast(msg, 5.2);
     await v.g.eat();
     if (!this.visits.includes(v)) return;
-    void v.g.react(exact ? 'delighted' : liked ? 'happy' : 'surprised');
+    void v.g.react(exact || (liked && heirloom) ? 'delighted' : liked || heirloom ? 'happy' : 'surprised');
     s.met[v.def.id] = v.nth;
     s.lastSeen[v.def.id] = s.day;
     s.servedTonight.push(v.def.id);

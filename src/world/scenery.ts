@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { fbm, noise2, pick, rng, TAU } from '../core/math';
 import { at, beam, blob, Builder, merge, paint, softBox } from './geo';
 import { bedMask, CHANNEL_X, groundAt, halfWidth, KITCHEN, LEVELS, OBSTACLES, onDeck, pathDistance, sAt, SPRING, SPRING_Y, wildness, zAt } from './layout';
-import { noiseTex, surf, TEXTILE, textileTexture } from './materials';
+import { noiseTex, surf, TEXTILE, TEXTILE_PALETTES, textileTexture } from './materials';
 import { flowerClump, grassTuft, leaf, plantGeo, quenua, stillLeaf } from './plants';
 
 /** Grass, trees, wildflowers and shrines. */
@@ -12,6 +12,7 @@ export class Scenery {
   private grassFull: number[] = [];
   private bloomMesh: THREE.InstancedMesh;
   private bloomAmt = 0;
+  private benchCloth!: THREE.MeshStandardMaterial;
 
   constructor() {
     this.buildGrass();
@@ -19,6 +20,13 @@ export class Scenery {
     this.bloomMesh = this.buildWildflowers();
     this.buildApacheta();
     this.buildProps();
+  }
+
+  setTextile(style: keyof typeof TEXTILE_PALETTES) {
+    const prev = this.benchCloth.map;
+    this.benchCloth.map = textileTexture(31, 0.45, TEXTILE_PALETTES[style]);
+    this.benchCloth.needsUpdate = true;
+    prev?.dispose();
   }
 
   private open(x: number, z: number): boolean {
@@ -175,13 +183,23 @@ export class Scenery {
       }
     }
     b.add(surf({ kind: 'wood', color: 0xffffff, vertexColors: true }), beam(new THREE.Vector3(x, y, z), new THREE.Vector3(x + 0.15, y + 3.6, z), 0.06, 0.035, { seed: 4, bow: 0.03 }), 0x7a5233, 0.3);
-    const cloth = surf({ kind: 'cloth', color: 0xffffff, map: textileTexture(77), side: THREE.DoubleSide, wind: 0.02 });
+    const cloth = surf({ kind: 'cloth', color: 0xffffff, map: textileTexture(77), side: THREE.DoubleSide, wind: 0.09 });
     for (let k = 0; k < 4; k++) {
+      const h = 3.35 - k * 0.46;
       const g = new THREE.PlaneGeometry(0.9, 0.42, 14, 3);
+      g.translate(0.45, 0, 0);
       const p = g.attributes.position!;
-      for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 7 + k * 2) * 0.09 * (p.getX(i) + 0.5));
+      for (let i = 0; i < p.count; i++) {
+        const px = p.getX(i);
+        p.setZ(i, Math.sin(px * 7 + k * 2) * 0.06 * px);
+      }
       g.computeVertexNormals();
-      b.add(cloth, at(g.translate(0.45, 0, 0), x + 0.14, y + 3.35 - k * 0.46, z, 0.5 + k * 0.5));
+      const flag = new THREE.Mesh(g, cloth);
+      flag.position.set(x + 0.15 * (h / 3.6), y + h, z);
+      flag.rotation.y = 0.5 + k * 0.5;
+      flag.castShadow = true;
+      flag.receiveShadow = true;
+      this.root.add(flag);
     }
     b.build(this.root);
     OBSTACLES.push({ x, z, r: 1.15 });
@@ -191,7 +209,8 @@ export class Scenery {
     const bz = zAt(-26.2, bx);
     bench.add(sb, at(softBox(1.8, 0.16, 0.55, 0.12, 3, 0.1, 3), bx, y + 0.46, bz), 0xa99b86);
     for (const s of [-0.6, 0.6]) bench.add(sb, at(softBox(0.34, 0.5, 0.48, 0.16, 2, 0.2, 5 + s), bx + s, y + 0.18, bz), 0x8f8470);
-    bench.add(surf({ kind: 'cloth', color: 0xffffff, map: textileTexture(31), side: THREE.DoubleSide }), at(softBox(1.2, 0.05, 0.6, 0.1, 5, 0.1, 5), bx, y + 0.56, bz));
+    this.benchCloth = surf({ kind: 'cloth', color: 0xffffff, map: textileTexture(31), side: THREE.DoubleSide });
+    bench.add(this.benchCloth, at(softBox(1.2, 0.05, 0.6, 0.1, 5, 0.1, 5), bx, y + 0.56, bz));
     bench.build(this.root);
     OBSTACLES.push({ x: bx, z: bz, r: 0.6 });
   }
@@ -295,7 +314,7 @@ export class Spring {
         )
         .replace(
           '#include <opaque_fragment>',
-          `{ float fr = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 4.0); outgoingLight = mix(outgoingLight, uAtmo[0].rgb * 1.1, fr * 0.55); }
+          `{ float f1 = 1.0 - max(dot(normal, normalize(vViewPosition)), 0.0); float f2 = f1 * f1; float fr = f2 * f2; outgoingLight = mix(outgoingLight, uAtmo[0].rgb * 1.1, fr * 0.55); }
           #include <opaque_fragment>`,
         );
     };

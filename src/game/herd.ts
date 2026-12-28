@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createAnimal, type Animal, type AnimalKind } from '../cast';
-import { isTuber, nameOf, TUBERS, tuber } from '../content';
+import { isGrowableTuber, isTuber, nameOf, TUBERS, tuber } from '../content';
 import { clamp, noise2, rng } from '../core/math';
 import type { WorldCtx } from '../types';
 import { flowerClump, leafMat } from '../world/plants';
@@ -11,7 +11,7 @@ import { Nav, WALKERS, type Walker } from './nav';
 import { add, save, total } from './state';
 
 type Role = 'roam' | 'soak' | 'wall' | 'fly' | 'hover';
-interface Beast {
+export interface Beast {
   a: Animal;
   kind: AnimalKind;
   role: Role;
@@ -170,7 +170,7 @@ export class Herd {
       env.par.burst(n, () => ({ pos: at.clone().add(V(0, y, 0)), spread, size: 0.05, kind: 1, alpha: 1, life: 1.4, gravity: 1.6, color, vel: V((this.r() - 0.5) * 1.2, 1.1, (this.r() - 0.5) * 1.2) }));
     const sparkle = (y: number) => env.par.burst(16, () => ({ pos: at.clone().add(V(0, y, 0)), spread: 0.3, size: 0.035, kind: 2, alpha: 1, life: 2.4, color: 0xffd98a, vel: V((this.r() - 0.5) * 0.4, 0.5, (this.r() - 0.5) * 0.4), drag: 0.6 }));
     if (id === 'sniff') {
-      const shy = TUBERS.filter((t) => t.id !== 'queqorani');
+      const shy = TUBERS.filter((t) => !t.processed && t.id !== 'queqorani');
       const news = shy.filter((t) => !s.found.includes(t.id));
       const pool = news.length ? news.slice(0, 3) : shy;
       const t = pool[Math.floor(this.r() * pool.length)]!;
@@ -239,6 +239,52 @@ export class Herd {
   }
   get llamaFree() {
     return this.llama.a.behavior !== 'haul' && !total(this.cargo);
+  }
+
+  /** Offer a snack to an animal friend, deepening friendship and earning wild gifts every 3 treats. */
+  feed(beast: Beast): { bond: number; gift: string | null } {
+    const s = this.env.state;
+    const bond = (s.bonds[beast.kind] = (s.bonds[beast.kind] ?? 0) + 1);
+    beast.a.pet();
+    const h = beast.kind === 'llama' ? 1.5 : beast.kind === 'alpaca' ? 1.15 : 0.72;
+    const at = beast.a.root.position.clone().add(V(0, h, 0));
+    this.env.par.burst(14, () => ({
+      pos: at,
+      spread: 0.34,
+      size: 0.04,
+      kind: 2,
+      alpha: 1,
+      life: 1.9,
+      color: this.r() < 0.55 ? 0xff9ec4 : 0xffe27a,
+      vel: V((this.r() - 0.5) * 0.65, 0.55 + this.r() * 0.45, (this.r() - 0.5) * 0.65),
+      drag: 0.75,
+    }));
+    let gift: string | null = null;
+    if (bond % 3 === 0) {
+      const growable = TUBERS.filter((t) => !t.processed);
+      const fresh = growable.filter((t) => !s.found.includes(t.id));
+      const rare = growable.filter((t) => ['queqorani', 'qachun-waqachi', 'choclo', 'maiz-morado', 'oca', 'mashua'].includes(t.id));
+      const pool = fresh.length ? fresh : rare;
+      const pick = pool[Math.floor(this.r() * pool.length)]!;
+      gift = pick.id;
+      add(s.basket, gift, 1);
+      if (!s.found.includes(gift)) {
+        s.found.push(gift);
+        this.env.play('discover');
+      }
+      this.env.par.burst(18, () => ({
+        pos: at,
+        spread: 0.4,
+        size: 0.036,
+        kind: 2,
+        alpha: 1,
+        life: 2.2,
+        color: 0xffd970,
+        vel: V((this.r() - 0.5) * 0.9, 0.8 + this.r() * 0.6, (this.r() - 0.5) * 0.9),
+        drag: 0.7,
+      }));
+    }
+    return { bond, gift };
   }
 
   load() {
@@ -314,7 +360,7 @@ export class Herd {
         return false;
       });
       if (b.kind === 'condor' && n('scout') < 1) jobs.push(() => {
-        const ripe = PLOTS.filter((t) => isTuber(s.plots[t.id]!.crop ?? '') && s.plots[t.id]!.growth >= 1 && !s.plots[t.id]!.sweet && !s.plots[t.id]!.giant);
+        const ripe = PLOTS.filter((t) => isGrowableTuber(s.plots[t.id]!.crop ?? '') && s.plots[t.id]!.growth >= 1 && !s.plots[t.id]!.sweet && !s.plots[t.id]!.giant);
         const fresh = ripe.filter((t) => !s.found.includes(s.plots[t.id]!.crop!));
         const t = (fresh.length ? fresh : ripe).sort((c, d) => Math.hypot(c.x - p.x, c.z - p.z) - Math.hypot(d.x - p.x, d.z - p.z))[3];
         if (!t) return false;
@@ -369,11 +415,31 @@ export class Herd {
       }
     }
 
-    // Plants the birds have marked, and anything dug up, keep a faint glimmer.
+    // Plants the birds have marked, heirloom harvests, and anything dug up keep a faint glimmer.
     if (playing && (this.glint -= dt) < 0) {
-      this.glint = 0.22;
-      const marks = [...PLOTS.filter((t) => s.plots[t.id]!.sweet && s.plots[t.id]!.growth >= 1).map((t) => V(t.x, t.y + 0.55, t.z)), ...s.finds.map((f) => V(f.x, groundAt(f.x, f.z) + 0.12, f.z))];
-      for (const m of marks) if (this.r() < 0.45 && m.distanceTo(p) < 30) this.env.par.emit({ pos: m, spread: 0.3, size: 0.026, kind: 2, alpha: 0.9, life: 2, color: 0xffdf8e, vel: V(0, 0.22, 0) });
+      this.glint = 0.24;
+      for (const t of PLOTS) {
+        const q = s.plots[t.id]!;
+        if (q.growth < 1 || (!q.sweet && !q.heirloom)) continue;
+        if (Math.hypot(t.x - p.x, t.z - p.z) > 26) continue;
+        if (this.r() < (q.sweet ? 0.45 : 0.22)) {
+          this.env.par.emit({
+            pos: V(t.x, t.y + 0.55, t.z),
+            spread: 0.28,
+            size: q.sweet ? 0.026 : 0.022,
+            kind: 2,
+            alpha: q.sweet ? 0.9 : 0.72,
+            life: 1.9,
+            color: q.sweet ? 0xffdf8e : 0xffe994,
+            vel: V(0, 0.22, 0),
+          });
+        }
+      }
+      for (const f of s.finds) {
+        if (this.r() < 0.45 && Math.hypot(f.x - p.x, f.z - p.z) < 28) {
+          this.env.par.emit({ pos: V(f.x, groundAt(f.x, f.z) + 0.12, f.z), spread: 0.3, size: 0.026, kind: 2, alpha: 0.9, life: 2, color: 0xffdf8e, vel: V(0, 0.22, 0) });
+        }
+      }
     }
   }
 }

@@ -167,17 +167,7 @@ export function coatMaterial(look: CoatLook, transparent = false): THREE.MeshSta
   };
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   if (transparent) m.transparent = true;
-  else {
-    m.alphaToCoverage = true;
-    // Coverage reads the shader's alpha, but the frame keeps its own, or strands
-    // would punch see-through edges into the canvas.
-    m.blending = THREE.CustomBlending;
-    m.blendSrc = THREE.OneFactor;
-    m.blendDst = THREE.ZeroFactor;
-    m.blendSrcAlpha = THREE.ZeroFactor;
-    m.blendDstAlpha = THREE.OneFactor;
-  }
-  m.customProgramCacheKey = () => 'small-potatoes-coat';
+  m.customProgramCacheKey = () => `small-potatoes-coat-${transparent ? 't' : 'o'}`;
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, coat, {
       uHard: coatDetail.hard,
@@ -231,7 +221,8 @@ export function coatMaterial(look: CoatLook, transparent = false): THREE.MeshSta
         varying vec3 vRest;
         varying vec4 vFur;
         varying vec2 vWeave;
-        varying float vShell;`,
+        varying float vShell;
+        float cDither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`,
       )
       .replace(
         '#include <color_fragment>',
@@ -243,12 +234,12 @@ export function coatMaterial(look: CoatLook, transparent = false): THREE.MeshSta
           vec4 s = mix(texture(uStrand, q * uScale.y), texture(uStrand, q * uScale.x), smoothstep(0.006, 0.016, vFur.x));
           vec4 curl = texture(uStrand, vRest * uScale.z + 0.37);
           float h = mix(s.r, s.r * 0.35 + curl.r * 0.85, uLook.x * smoothstep(0.012, 0.03, vFur.x));
+          float edge = max(fwidth(h) * 1.5, 0.05);
           if (vShell > 0.0) {
             if (vFur.x < 0.0006) discard;
-            float edge = max(fwidth(h) * 1.5, 0.05);
             float cover = clamp((h - vShell * 0.92) / edge + 0.5, 0.0, 1.0);
-            if (cover < 0.05 + uHard * 0.45) discard;
-            diffuseColor.a *= cover;
+            float dither = cDither(gl_FragCoord.xy + vec2(vShell * 37.0, vShell * 19.0));
+            if (cover < 0.08 + 0.84 * dither) discard;
           }
           float deep = clamp(max(vShell, h * 0.6) * 1.2, 0.0, 1.0);
           float furry = smoothstep(0.0, 0.01, vFur.x);
@@ -272,29 +263,41 @@ export function coatMaterial(look: CoatLook, transparent = false): THREE.MeshSta
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `float roughnessFactor = mix(vFur.y, 0.38, wet * 0.8);`,
+        `float roughnessFactor = clamp(mix(vFur.y, 0.38, wet * 0.8), 0.08, 1.0);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        normal = normalize(normal + tilt);`,
+        {
+          vec3 nt = normal + tilt;
+          float ntLen = length(nt);
+          if (ntLen > 1e-4) normal = nt / ntLen;
+        }`,
       )
       .replace(
         '#include <opaque_fragment>',
         `vec3 lit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
         float facing = clamp(dot(normal, geometryViewDir), 0.0, 1.0);
         if (vFur.w < 0.5) {
-          outgoingLight += (lit + diffuseColor.rgb * 0.02) * pow(1.0 - facing, 2.5) * uLook.w;
+          float rim = 1.0 - facing;
+          float rim25 = rim * rim * sqrt(max(rim, 0.0));
+          outgoingLight += (lit + diffuseColor.rgb * 0.02) * rim25 * uLook.w;
         } else if (vFur.w > 3.5 && vFur.w < 4.5) {
           // Structural colour: it flares when it faces you and slides hue at the edge.
+          float fac25 = facing * facing * sqrt(max(facing, 0.0));
           vec3 flare = mix(diffuseColor.gbr, diffuseColor.rgb, smoothstep(0.25, 0.8, facing));
-          outgoingLight = mix(outgoingLight, flare * (0.25 + 2.6 * pow(facing, 2.5)) * (0.12 + dot(lit, vec3(0.6)) + 0.5 * dot(irradianceFor(normal), vec3(0.33))), 0.72);
+          outgoingLight = mix(outgoingLight, flare * (0.25 + 2.6 * fac25) * (0.12 + dot(lit, vec3(0.6)) + 0.5 * dot(irradianceFor(normal), vec3(0.33))), 0.72);
         } else if (vFur.w > 1.5 && vFur.w < 2.5) {
           // A painted catchlight keeps eyes alive in any light.
           float glow = 0.12 + 0.9 * clamp(dot(irradianceFor(normal), vec3(0.33)), 0.0, 1.0);
           float spark = smoothstep(0.966, 0.98, dot(normal, normalize(vec3(-0.25, 0.03, 0.96))));
           outgoingLight += vec3(1.0, 0.97, 0.9) * spark * glow;
         }
+        outgoingLight = vec3(
+          outgoingLight.r >= 0.0 && outgoingLight.r <= 3.0 ? outgoingLight.r : (outgoingLight.r > 3.0 ? 3.0 : 0.0),
+          outgoingLight.g >= 0.0 && outgoingLight.g <= 3.0 ? outgoingLight.g : (outgoingLight.g > 3.0 ? 3.0 : 0.0),
+          outgoingLight.b >= 0.0 && outgoingLight.b <= 3.0 ? outgoingLight.b : (outgoingLight.b > 3.0 ? 3.0 : 0.0)
+        );
         #include <opaque_fragment>`,
       )
       .replace(
@@ -320,7 +323,9 @@ export const coatDetail = { fur: 1, reach: 1, hard: { value: 0 } };
 
 /** Fur layers to draw at a given distance, measured in animal sizes. */
 export function shellsFor(distance: number, size: number): number {
+  if (coatDetail.fur <= 0.01) return 1;
   const d = distance / size;
-  if (d > 34) return 2;
-  return Math.round(2 + (1 + 10 * (1 - sat((d - 2.5) / 16)) ** 1.6) * coatDetail.fur);
+  const far = 12 + 16 * coatDetail.fur;
+  if (d > far) return 1;
+  return Math.max(1, Math.round(1 + (1 + 9 * (1 - sat((d - 2.2) / (far - 2.2))) ** 1.6) * coatDetail.fur));
 }

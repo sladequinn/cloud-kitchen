@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createSoundscape, GUESTS } from '../cast';
-import { BLESSINGS, isTuber, nameOf, tuber } from '../content';
+import { BLESSINGS, herb, isGrowableTuber, isTuber, nameOf, offeringBlessing, tuber } from '../content';
 import { Input } from '../core/input';
 import { clamp, damp, smooth } from '../core/math';
 import { Post } from '../core/post';
@@ -17,17 +17,18 @@ import { windUniform } from '../world/materials';
 import { Particles } from '../world/particles';
 import { Scenery, Spring } from '../world/scenery';
 import { Sky } from '../world/sky';
+import { APACHETA, FarmStations, FROST_STONE, SUN_RACK } from '../world/stations';
 import { Cook } from './cook';
 import { Cooking } from './cooking';
 import { Dig, Plant } from './dig';
 import { dishModel, matchRecipe, recipeFrom, showStages } from './dishes';
 import type { Activity, Env } from './env';
-import { Herd } from './herd';
+import { Herd, type Beast } from './herd';
 import { Player } from './player';
 import { QualityControl } from './quality';
 import { Rig, type Shot } from './rig';
 import { castNight, Service } from './service';
-import { add, fresh, load, loadSettings, owned, save, saveSettings, take, total, type GameState } from './state';
+import { add, fresh, load, loadSettings, owned, pantry, save, saveSettings, take, total, type DecorState, type GameState } from './state';
 
 interface Spot {
   pos: THREE.Vector3;
@@ -47,6 +48,9 @@ const BENCH = V(-4.4, LEVELS[7]!.h + 0.6, zAt(-26.2, -4.4));
 const BATH = V(SPRING.x + 0.4, SPRING_Y, SPRING.z + SPRING.rz + 0.35);
 const DAY_HOLD = 16.6;
 const NIGHT_HOLD = 23.4;
+const TMP_FWD = new THREE.Vector3();
+const TMP_FOCUS = new THREE.Vector3();
+const NIGHT_TINT = new THREE.Color(0.5, 0.42, 0.55);
 
 export class Game implements Env {
   readonly scene = new THREE.Scene();
@@ -61,6 +65,7 @@ export class Game implements Env {
   readonly lanterns = new Lanterns(this.kitchen);
   readonly scenery = new Scenery();
   readonly spring = new Spring();
+  readonly stations = new FarmStations();
   readonly crops = new Crops();
   readonly par = new Particles();
   readonly larder: LarderView;
@@ -120,7 +125,7 @@ export class Game implements Env {
     this.herd.onDelivered = () => this.larder.sync(this.state.larder);
     this.kitchen.cutaway(this.lanterns.gourdMat, false, 0.35);
     this.kitchen.cutaway(this.lanterns.woodMat);
-    this.scene.add(this.sky.root, this.terrain.root, this.kitchen.root, this.lanterns.root, this.scenery.root, this.spring.root, this.crops.root, this.par.mesh, this.cook.root, this.accent, this.herd.root, this.service.root);
+    this.scene.add(this.sky.root, this.terrain.root, this.kitchen.root, this.lanterns.root, this.scenery.root, this.spring.root, this.stations.root, this.crops.root, this.par.mesh, this.cook.root, this.accent, this.herd.root, this.service.root);
     this.quality = new QualityControl(gl, this.post, this.light, this.sky, this.scenery);
     this.quality.set(this.settings.quality);
     this.sound.setVolume(this.settings.volume);
@@ -133,6 +138,7 @@ export class Game implements Env {
     };
     this.ui.openJournal = () => this.openJournal();
     this.ui.openSettings = () => this.openSettings();
+    this.ui.openDecorate = () => this.openDecorate();
     const wake = () => void this.sound.start();
     addEventListener('pointerdown', wake);
     addEventListener('keydown', wake);
@@ -153,10 +159,19 @@ export class Game implements Env {
 
   // ---- lifecycle
 
+  private applyDecor() {
+    const d = this.state.decor;
+    this.kitchen.applyDecor(d);
+    this.lanterns.setStyle(d.lantern);
+    this.scenery.setTextile(d.textile);
+  }
+
   private applyState() {
     const s = this.state;
     this.refreshCrops();
     this.larder.sync(s.larder);
+    this.stations.sync(s);
+    this.applyDecor();
     this.lanterns.rich = s.rich;
     this.scenery.setBloom(this.gift('bloom'));
     this.player.place(s.pos[0], s.pos[1], Math.PI);
@@ -363,6 +378,7 @@ export class Game implements Env {
     const wet = has('rain') || full('bloom');
     for (const p of PLOTS) {
       const q = s.plots[p.id]!;
+      q.watered = false;
       if (!q.crop || q.growth >= 1) continue;
       const t = tuber(q.crop);
       const happy = !t || (p.bed.level >= t.home[0] && p.bed.level <= t.home[1]);
@@ -370,6 +386,15 @@ export class Game implements Env {
       if (q.growth > 0.985) q.growth = 1;
     }
     const lines: string[] = [];
+    if (s.sunRack && !s.sunRack.ready) {
+      s.sunRack.ready = true;
+      lines.push('The oca on your drying rack has sweetened in the mountain sun.');
+    }
+    if (s.frostStone && !s.frostStone.ready) {
+      s.frostStone.ready = true;
+      lines.push('High frost settled on the summit stones. Your potato has turned to chuño.');
+    }
+    if (s.offering) s.offering = null;
     for (const b of s.active) {
       const id = b.replace('~', '');
       if (!s.blessingsSeen.includes(id)) s.blessingsSeen.push(id);
@@ -382,17 +407,17 @@ export class Game implements Env {
       s.plots[p.id] = { crop: 'amarilla', growth: 1, giant: full('giant') ? 1 : 0.5 };
     }
     if (has('rare-seed')) {
-      const rare = ['queqorani', 'qachun-waqachi', 'mashua', 'oca'].sort((a, b) => Number(s.found.includes(a)) - Number(s.found.includes(b)));
+      const rare = ['queqorani', 'qachun-waqachi', 'choclo', 'maiz-morado', 'mashua', 'oca'].sort((a, b) => Number(s.found.includes(a)) - Number(s.found.includes(b)));
       add(s.larder, rare[0]!, full('rare-seed') ? 2 : 1);
       if (full('rare-seed')) add(s.larder, rare[1]!, 2);
     }
     if (has('helpful-llama')) {
-      const ripe = PLOTS.filter((p) => s.plots[p.id]!.growth >= 1 && isTuber(s.plots[p.id]!.crop ?? '') && !s.plots[p.id]!.giant && s.found.includes(s.plots[p.id]!.crop!)).slice(0, full('helpful-llama') ? 5 : 1);
+      const ripe = PLOTS.filter((p) => s.plots[p.id]!.growth >= 1 && isGrowableTuber(s.plots[p.id]!.crop ?? '') && !s.plots[p.id]!.giant && s.found.includes(s.plots[p.id]!.crop!)).slice(0, full('helpful-llama') ? 5 : 1);
       for (const p of ripe) {
         add(s.larder, s.plots[p.id]!.crop!, 2);
         s.plots[p.id] = { crop: null, growth: 0 };
       }
-      if (!ripe.length) add(s.larder, s.found.find(isTuber) ?? 'amarilla', full('helpful-llama') ? 4 : 1);
+      if (!ripe.length) add(s.larder, s.found.find(isGrowableTuber) ?? 'amarilla', full('helpful-llama') ? 4 : 1);
     }
     s.day++;
     s.hour = 5.35;
@@ -413,6 +438,7 @@ export class Game implements Env {
     this.wide = 0;
     this.refreshCrops();
     this.larder.sync(s.larder);
+    this.stations.sync(s);
     this.lanterns.rich = s.rich;
     this.scenery.setBloom(this.gift('bloom'));
     this.moveTo(7.1, 17);
@@ -443,6 +469,12 @@ export class Game implements Env {
     const pace = this.seat ? 9 : 1;
     if (s.phase === 'day') s.hour = Math.max(s.hour, Math.min(DAY_HOLD, s.hour + (dt / 80) * pace));
     else if (s.phase === 'night') s.hour = Math.max(s.hour, Math.min(NIGHT_HOLD, s.hour + (dt / 110) * pace));
+    if (s.sunRack && !s.sunRack.ready && (s.day > s.sunRack.placedDay || s.hour >= s.sunRack.readyAt)) {
+      s.sunRack.ready = true;
+      this.stations.sync(s);
+      this.play('discover');
+      this.ui.toast('The oca on the drying rack has turned into Sun-Sweet Oca!', 5.5);
+    }
   }
 
   // ---- things to touch
@@ -475,8 +507,30 @@ export class Game implements Env {
     }
     const bed = kp(K.bed.x, 0.9, K.bed.z);
     if (near(bed, 1.9)) out.push({ pos: bed, label: 'Rest', sub: s.phase === 'day' ? 'until later' : 'until morning', act: () => this.rest(), rank: 0 });
+    const shelf = kp(0.8, 1.4, -2.35);
+    if (near(shelf, 1.75)) out.push({ pos: shelf, label: 'Decorate the kitchen', sub: 'textiles, lanterns & sign', act: () => this.openDecorate(), rank: 0.7 });
     if (near(BENCH, 1.7)) out.push({ pos: BENCH.clone().add(V(0, 0.7, 0)), label: 'Sit with the view', act: () => this.sit('bench'), rank: 0 });
-    if (near(BATH, 1.5)) out.push({ pos: BATH.clone().add(V(0, 0.8, 0)), label: 'Put your feet in', act: () => this.sit('spring'), rank: 0.4 });
+    if (near(BATH, 1.65)) {
+      if (s.water < 5) out.push({ pos: BATH.clone().add(V(0, 0.8, 0)), label: 'Hot spring', sub: 'fill gourd or soak', act: () => this.springChoice(), rank: 0.35 });
+      else out.push({ pos: BATH.clone().add(V(0, 0.8, 0)), label: 'Put your feet in', act: () => this.sit('spring'), rank: 0.4 });
+    }
+    const rack = V(SUN_RACK.x, SUN_RACK.y + 0.95, SUN_RACK.z);
+    if (near(rack, 1.75)) {
+      if (s.sunRack?.ready) out.push({ pos: rack, label: 'Collect Sun-Sweet Oca', sub: '×2 ready', act: () => this.collectSunRack(), rank: -0.3 });
+      else if (s.sunRack) out.push({ pos: rack, label: 'Oca sun-sweetening', sub: 'ready in a little while', act: null, rank: 1.1 });
+      else out.push({ pos: rack, label: 'Sun-drying rack', sub: owned(s, 'oca') ? 'dry oca in the sun' : 'bring oca here to sweeten', act: () => this.useSunRack(), rank: 0.35 });
+    }
+    const frost = V(FROST_STONE.x, FROST_STONE.y + 0.65, FROST_STONE.z);
+    if (near(frost, 1.85)) {
+      if (s.frostStone?.ready) out.push({ pos: frost, label: 'Collect Chuño', sub: '×2 ready', act: () => this.collectFrostStone(), rank: -0.3 });
+      else if (s.frostStone) out.push({ pos: frost, label: 'Freezing on the frost stones', sub: 'ready at dawn', act: null, rank: 1.1 });
+      else out.push({ pos: frost, label: 'Summit frost stones', sub: 'leave a potato overnight for chuño', act: () => this.openFrostStone(), rank: 0.35 });
+    }
+    const cairn = V(APACHETA.bowlX, APACHETA.y + 0.75, APACHETA.bowlZ);
+    if (near(cairn, 1.9)) {
+      if (s.offering) out.push({ pos: cairn, label: 'Apacheta cairn', sub: 'offering laid for tomorrow’s dawn', act: null, rank: 1.1 });
+      else out.push({ pos: cairn, label: 'Make an Apacheta offering', sub: 'invite a dawn blessing', act: () => this.openOffering(), rank: 0.25 });
+    }
 
     const beast = this.herd.nearest(p);
     if (beast) {
@@ -484,6 +538,7 @@ export class Game implements Env {
       const n = total(s.basket);
       if (beast.kind === 'llama' && n && this.herd.llamaFree) out.push({ pos: at, label: 'Load the llama', sub: `${n} to carry`, act: () => { this.pose('pet', 0.9); this.herd.load(); }, rank: -1 });
       else if (beast.a.behavior === 'haul') out.push({ pos: at, label: 'She is working', sub: 'and would like you to notice', act: null, rank: 1 });
+      else if (pantry(s).length > 0) out.push({ pos: at, label: `Greet the ${beast.kind}`, sub: 'pet or offer a treat', act: () => this.greetBeast(beast), rank: 0.3 });
       else out.push({ pos: at, label: `Pet the ${beast.kind}`, act: () => this.pet(beast.a), rank: 0.3 });
     }
 
@@ -513,11 +568,16 @@ export class Game implements Env {
     const known = s.found.includes(st.crop);
     const name = known ? nameOf(st.crop) : 'something new';
     if (st.growth < 1) {
+      if (s.water > 0 && !st.watered) {
+        return { pos: at, label: `Water young ${known ? name : 'leaves'}`, sub: `gourd ${s.water}/5`, act: () => this.waterPlot(plot), rank: 0.35 };
+      }
       const left = Math.ceil((1 - st.growth) / 0.5);
-      return { pos: at, label: `Young ${known ? name : 'leaves'}`, sub: left > 1 ? 'a couple of nights yet' : 'ready tomorrow, or thereabouts', act: null, rank: 2 };
+      const dampNote = st.watered ? 'freshly watered · ' : '';
+      return { pos: at, label: `Young ${known ? name : 'leaves'}`, sub: `${dampNote}${left > 1 ? 'a couple of nights yet' : 'ready tomorrow, or thereabouts'}`, act: null, rank: 2 };
     }
     if (!isTuber(st.crop)) return { pos: at, label: `Pick ${name}`, act: () => this.pickHerb(plot), rank: 0.5 };
-    return { pos: at, label: st.giant ? 'Dig up… all of that' : `Dig up ${name}`, sub: st.sweet ? 'there is something extra under here' : undefined, act: () => this.dig(plot), rank: 0.4 };
+    const sub = st.sweet ? 'there is something extra under here' : st.heirloom ? 'heirloom terrace · bonus harvest' : undefined;
+    return { pos: at, label: st.giant ? 'Dig up… all of that' : `Dig up ${name}`, sub, act: () => this.dig(plot), rank: 0.4 };
   }
 
   private pose(p: 'pet' | 'cheer' | 'work', t: number) {
@@ -609,7 +669,7 @@ export class Game implements Env {
   }
   private openSeeds(plot: PlotPos) {
     this.play('ui');
-    if (![...Object.keys(this.state.larder), ...Object.keys(this.state.basket)].some(isTuber)) {
+    if (![...Object.keys(this.state.larder), ...Object.keys(this.state.basket)].some(isGrowableTuber)) {
       this.ui.toast('No seed potatoes in the bundle or the larder just now. Dig one up first.');
       return;
     }
@@ -622,9 +682,10 @@ export class Game implements Env {
         this.herd.part(plot);
         this.start(
           new Plant(this, plot, id, () => {
-            this.state.plots[plot.id] = { crop: id, growth: 0 };
             const lv = plot.bed.level;
-            this.ui.toast(lv >= t.home[0] && lv <= t.home[1] ? `${t.name} likes ${levelNames[lv]}. You can tell.` : `${t.name} would rather be ${lv < t.home[0] ? 'higher up' : 'lower down'}, but it will make the best of it.`);
+            const heirloom = lv >= t.home[0] && lv <= t.home[1];
+            this.state.plots[plot.id] = { crop: id, growth: 0, heirloom };
+            this.ui.toast(heirloom ? `${t.name} loves ${levelNames[lv]} — expect an heirloom harvest!` : `${t.name} would rather be ${lv < t.home[0] ? 'higher up' : 'lower down'}, but it will make the best of it.`);
           }),
         );
       },
@@ -650,6 +711,7 @@ export class Game implements Env {
   cookWith(parts: string[]) {
     const r = matchRecipe(parts);
     if (!r || parts.some((p) => !owned(this.state, p))) return;
+    const heirloom = parts.some((id) => (this.state.heirloom[id] ?? 0) > 0);
     for (const p of parts) take(this.state, p);
     this.larder.sync(this.state.larder);
     const warm = this.kitchen.heat;
@@ -657,7 +719,7 @@ export class Game implements Env {
     this.start(
       new Cooking(this, r, () => {
         const s = this.state;
-        s.carrying = { dish: r.id, name: r.name, tags: r.tags, parts: r.parts };
+        s.carrying = { dish: r.id, name: r.name, tags: r.tags, parts: r.parts, heirloom, special: !!r.special };
         if (r.dish && !s.dishes.includes(r.id)) {
           s.dishes.push(r.id);
           this.play('discover');
@@ -667,6 +729,281 @@ export class Game implements Env {
         this.hint('serve', this.service.openOrder ? 'Carry it along the counter to whoever is hungry.' : 'Nobody is at the counter yet, so this one is yours. Guests come in the evening.');
       }),
     );
+  }
+
+  private springChoice() {
+    this.play('ui');
+    this.ui.talk('Hot spring', 'Warm turquoise water steams against the mountain air.', [
+      { label: 'Fill watering gourd (5/5)', act: () => { this.ui.close(); this.fillGourd(); } },
+      { label: 'Put your feet in', act: () => { this.ui.close(); this.sit('spring'); }, alt: true },
+    ]);
+  }
+  private fillGourd() {
+    this.state.water = 5;
+    this.pose('pet', 0.9);
+    this.play('pour', { gain: 0.75 });
+    this.par.burst(18, () => ({
+      pos: BATH.clone().add(V(0, 0.25, -0.35)),
+      spread: 0.28,
+      size: 0.032,
+      kind: 1,
+      alpha: 0.9,
+      life: 0.9,
+      gravity: 4.5,
+      color: 0x9ce2ee,
+      vel: V((Math.random() - 0.5) * 0.9, 1.1 + Math.random() * 0.6, (Math.random() - 0.5) * 0.9),
+    }));
+    this.ui.toast('Watering gourd filled (5/5). Water young sprouts on the terraces to boost their growth.', 5);
+    this.saveNow();
+  }
+  private waterPlot(plot: PlotPos) {
+    const s = this.state;
+    const st = s.plots[plot.id]!;
+    if (s.water <= 0 || !st.crop || st.growth >= 1) return;
+    s.water--;
+    st.watered = true;
+    st.growth = Math.min(1, st.growth + 0.55);
+    if (st.growth > 0.985) st.growth = 1;
+    this.player.heading = Math.atan2(plot.x - this.player.pos.x, plot.z - this.player.pos.z);
+    this.pose('pet', 0.95);
+    this.play('pour', { gain: 0.7 });
+    const y = plot.y + bedSurface(plot.bed, plot.x, sAt(plot.x, plot.z));
+    this.par.burst(20, () => ({
+      pos: V(plot.x, y + 0.35, plot.z),
+      spread: 0.24,
+      size: 0.028,
+      kind: 1,
+      alpha: 0.9,
+      life: 0.85,
+      gravity: 4.8,
+      color: 0x8cd8ec,
+      vel: V((Math.random() - 0.5) * 0.75, 0.85 + Math.random() * 0.5, (Math.random() - 0.5) * 0.75),
+    }));
+    if (st.growth >= 1) this.ui.toast('The watered leaves perked right up — ready to harvest!', 4);
+    else this.ui.toast(`Watered! Gourd ${s.water}/5 left.`, 2.8);
+    this.refreshCrops();
+    this.saveNow();
+  }
+
+  private useSunRack() {
+    const s = this.state;
+    if (!owned(s, 'oca')) {
+      this.play('ui');
+      this.ui.toast('Bring fresh Oca from the upper terraces to cure into Sun-Sweet Oca here.', 5);
+      return;
+    }
+    take(s, 'oca');
+    this.larder.sync(s.larder);
+    s.sunRack = { item: 'oca', placedDay: s.day, readyAt: Math.min(16.3, s.hour + 1.5), ready: false };
+    this.stations.sync(s);
+    this.pose('work', 1.1);
+    this.play('plant');
+    this.ui.toast('Oca laid out in the sun. Check back in a little while (or at dawn) for Sun-Sweet Oca!', 5.5);
+    this.saveNow();
+  }
+  private collectSunRack() {
+    const s = this.state;
+    if (!s.sunRack?.ready) return;
+    s.sunRack = null;
+    add(s.basket, 'oca-dulce', 2);
+    if (!s.found.includes('oca-dulce')) {
+      s.found.push('oca-dulce');
+      this.play('discover');
+    } else this.play('pluck');
+    this.pose('pet', 0.9);
+    this.par.burst(18, () => ({
+      pos: V(SUN_RACK.x, SUN_RACK.y + 0.9, SUN_RACK.z),
+      spread: 0.35,
+      size: 0.036,
+      kind: 2,
+      alpha: 1,
+      life: 1.7,
+      color: 0xffd25a,
+      vel: V((Math.random() - 0.5) * 0.8, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * 0.8),
+      drag: 0.7,
+    }));
+    this.stations.sync(s);
+    this.ui.toast('Collected Sun-Sweet Oca ×2! Try cooking Mazamorra de oca.', 5);
+    this.saveNow();
+  }
+
+  private openFrostStone() {
+    const s = this.state;
+    this.play('ui');
+    const items = pantry(s).filter(([id]) => isGrowableTuber(id) && tuber(id)?.plant !== 'corn');
+    if (!items.length) {
+      this.ui.toast('Bring any fresh potato up to the summit stones to freeze overnight into Chuño.', 5);
+      return;
+    }
+    this.ui.pickItem(
+      'Summit frost stones',
+      'Leave a potato in the high mountain chill overnight. At dawn it cures into Chuño.',
+      items,
+      (id) => {
+        this.ui.close();
+        take(s, id);
+        this.larder.sync(s.larder);
+        s.frostStone = { item: id, placedDay: s.day, ready: false };
+        this.stations.sync(s);
+        this.pose('pet', 1.0);
+        this.play('plant');
+        this.ui.toast(`${nameOf(id)} laid on the frost stones. Come back at dawn for Chuño!`, 5);
+        this.saveNow();
+      },
+      () => this.ui.close(),
+    );
+  }
+  private collectFrostStone() {
+    const s = this.state;
+    if (!s.frostStone?.ready) return;
+    s.frostStone = null;
+    add(s.basket, 'chuno', 2);
+    if (!s.found.includes('chuno')) {
+      s.found.push('chuno');
+      this.play('discover');
+    } else this.play('pluck');
+    this.pose('pet', 0.9);
+    this.par.burst(20, () => ({
+      pos: V(FROST_STONE.x, FROST_STONE.y + 0.35, FROST_STONE.z),
+      spread: 0.36,
+      size: 0.036,
+      kind: 2,
+      alpha: 1,
+      life: 1.8,
+      color: 0xc2e6ff,
+      vel: V((Math.random() - 0.5) * 0.8, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * 0.8),
+      drag: 0.7,
+    }));
+    this.stations.sync(s);
+    this.ui.toast('Collected Chuño ×2! Cook Sopa de chuño down in the kitchen.', 5);
+    this.saveNow();
+  }
+
+  private openOffering() {
+    const s = this.state;
+    this.play('ui');
+    const items = pantry(s);
+    const submit = (itemKey: string, label: string, tags: string[]) => {
+      const blessing = offeringBlessing(tags);
+      s.pending.push(blessing);
+      s.offering = { item: itemKey, name: label, blessing };
+      this.stations.sync(s);
+      this.pose('pet', 1.2);
+      this.play('blessing');
+      this.par.burst(28, () => ({
+        pos: V(APACHETA.bowlX, APACHETA.y + 0.36, APACHETA.bowlZ),
+        spread: 0.38,
+        size: 0.04,
+        kind: 2,
+        alpha: 1,
+        life: 2.6,
+        color: Math.random() < 0.6 ? 0xffd97a : 0xc5dcff,
+        vel: V((Math.random() - 0.5) * 0.7, 0.55 + Math.random() * 0.6, (Math.random() - 0.5) * 0.7),
+        drag: 0.65,
+      }));
+      const bName = BLESSINGS[blessing]?.name.toLowerCase() ?? 'a quiet kindness';
+      this.ui.toast(`You lay ${label} at the Apacheta. Tomorrow’s dawn will bring ${bName}.`, 6);
+      this.saveNow();
+    };
+    const pickFromPantry = () => {
+      if (!items.length) {
+        this.ui.toast('Bring a tuber, herb, or warm dish to offer at the Apacheta.', 4.5);
+        return;
+      }
+      this.ui.pickItem(
+        'Apacheta offering',
+        'Leave a harvest gift for the mountain. Its flavor calls a matching blessing at dawn.',
+        items,
+        (id) => {
+          this.ui.close();
+          take(s, id);
+          this.larder.sync(s.larder);
+          const tags = tuber(id)?.tags ?? herb(id)?.tags ?? [];
+          submit(id, nameOf(id), tags);
+        },
+        () => this.ui.close(),
+      );
+    };
+    if (s.carrying) {
+      const c = s.carrying;
+      this.ui.talk('Apacheta cairn', 'The stacked stones catch the ridge wind. Leave a warm plate or a harvest from your bundle?', [
+        {
+          label: `Offer ${c.name}`,
+          act: () => {
+            this.ui.close();
+            s.carrying = null;
+            submit('dish', c.name, c.tags);
+          },
+        },
+        ...(items.length ? [{ label: 'Offer from pantry', act: () => { this.ui.close(); pickFromPantry(); }, alt: true }] : []),
+        { label: 'Not now', act: () => this.ui.close(), alt: true },
+      ]);
+    } else pickFromPantry();
+  }
+
+  private greetBeast(beast: Beast) {
+    this.play('ui');
+    const title = beast.kind[0]!.toUpperCase() + beast.kind.slice(1);
+    const bond = this.state.bonds[beast.kind] ?? 0;
+    const toNext = 3 - (bond % 3);
+    const note = bond > 0
+      ? `Friendship: ${bond} treat${bond === 1 ? '' : 's'} shared (${toNext} more for a wild mountain gift).`
+      : 'Offer a potato or herb to build friendship. Every third treat brings a wild gift.';
+    this.ui.talk(title, note, [
+      { label: 'Pet', act: () => { this.ui.close(); this.pet(beast.a); } },
+      { label: 'Offer a snack', act: () => { this.ui.close(); this.openFeed(beast); } },
+      { label: 'Leave', act: () => this.ui.close(), alt: true },
+    ]);
+  }
+  private openFeed(beast: Beast) {
+    const s = this.state;
+    const items = pantry(s);
+    if (!items.length) {
+      this.pet(beast.a);
+      return;
+    }
+    const title = beast.kind[0]!.toUpperCase() + beast.kind.slice(1);
+    this.ui.pickItem(
+      `Offer a snack to the ${title}`,
+      'They love fresh highland tubers and herbs.',
+      items,
+      (id) => {
+        this.ui.close();
+        take(s, id);
+        this.larder.sync(s.larder);
+        const q = beast.a.root.position;
+        this.player.heading = Math.atan2(q.x - this.player.pos.x, q.z - this.player.pos.z);
+        this.pose('pet', 1.6);
+        this.play('pluck');
+        const res = this.herd.feed(beast);
+        if (res.gift) {
+          this.ui.toast(`The ${beast.kind} adores the ${nameOf(id)} and nudges a wild ${nameOf(res.gift)} into your basket!`, 6);
+        } else {
+          const left = 3 - (res.bond % 3);
+          this.ui.toast(`The ${beast.kind} munches the ${nameOf(id)} happily (${left} more treat${left === 1 ? '' : 's'} for a gift).`, 4.5);
+        }
+        this.saveNow();
+      },
+      () => this.ui.close(),
+    );
+  }
+
+  openDecorate() {
+    if (this.activity || this.mode !== 'play') return;
+    this.play('ui');
+    const draw = () =>
+      this.ui.decorate(
+        this.state.decor,
+        (next: DecorState) => {
+          this.state.decor = next;
+          this.applyDecor();
+          this.play('ui', { gain: 0.6 });
+          this.saveNow();
+          draw();
+        },
+        () => this.ui.close(),
+      );
+    draw();
   }
 
   private lightOven() {
@@ -758,6 +1095,7 @@ export class Game implements Env {
     const ctx = { time: this.time, hour, night: this.night, playerPos: this.player.pos, groundAt };
     this.herd.update(dt, ctx, playing);
     this.service.update(dt, ctx);
+    this.stations.update(dt, s, this.par);
     const pp = playing ? this.player.pos : V(3, 5.4, 6);
     const reach = (x: number, z: number, r: number) => clamp(1 - Math.hypot(pp.x - x, pp.z - z) / r);
     this.sound.update(dt, {
@@ -827,7 +1165,7 @@ export class Game implements Env {
         const m = dishModel(recipeFrom(c.dish, c.parts));
         showStages(m, 99, 9);
         this.held = m.root;
-        m.root.position.set(0, 0.86, 0.36);
+        m.root.position.set(0, 0.96, 0.36);
         this.cook.root.add(m.root);
       }
     }
@@ -841,8 +1179,8 @@ export class Game implements Env {
     const playing = this.mode === 'play';
     L.clarity = damp(L.clarity, playing ? this.gift('clear-stars') : 0, 0.6, dt);
     const cam = this.rig.camera;
-    const fwd = cam.getWorldDirection(new THREE.Vector3());
-    L.apply(hour, t, V(cam.position.x + fwd.x * 17, 5, cam.position.z + fwd.z * 17));
+    const fwd = cam.getWorldDirection(TMP_FWD);
+    L.apply(hour, t, TMP_FOCUS.set(cam.position.x + fwd.x * 17, 5, cam.position.z + fwd.z * 17));
     this.night = L.night;
     this.sky.update(t, L);
     this.lanterns.update(dt, t, hour, L.night);
@@ -860,7 +1198,7 @@ export class Game implements Env {
     this.post.night = L.night;
 
     const P = this.par;
-    P.light.copy(L.cloudLit).multiplyScalar(0.72).lerp(new THREE.Color(0.5, 0.42, 0.55), L.night * 0.35);
+    P.light.copy(L.cloudLit).multiplyScalar(0.72).lerp(NIGHT_TINT, L.night * 0.35);
     this.steamK += dt;
     if (this.steamK > 0.06) {
       const n = this.steamK;

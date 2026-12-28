@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { angleDelta, clamp, damp } from '../core/math';
 import type { Input } from '../core/input';
-import { ALL_STAIRS, BOXES, GATE, groundAt, OBSTACLES, onDeck, pathDistance, sAt, SPRING, SPRING_Y, wildness } from '../world/layout';
+import { ALL_STAIRS, BOXES, FLYING, FLY_SPACING, GATE, groundAt, LEVELS, OBSTACLES, onDeck, pathDistance, sAt, SPRING, SPRING_Y, wildness } from '../world/layout';
 import type { Cook } from './cook';
 import type { Env } from './env';
 import { WALKERS, type Walker } from './nav';
@@ -39,6 +39,42 @@ export class Player {
     return true;
   }
 
+  /** Smoothly keep the player clear of retaining wall stone faces when below the upper terrace. */
+  private wallPush(p: THREE.Vector2, y: number) {
+    for (let li = 0; li < LEVELS.length; li++) {
+      const L = LEVELS[li]!;
+      if (y >= L.h - 0.45) continue;
+      const s = sAt(p.x, p.y);
+      if (s <= L.front - 1.2 || s >= L.front + 0.52) continue;
+      // Leave stair openings unobstructed.
+      const inStair = ALL_STAIRS.some(
+        (st) =>
+          Math.abs(st.high - L.h) < 0.01 &&
+          Math.abs(p.x - st.x) < st.w / 2 - 0.05 &&
+          p.y > st.zTop - 0.8 &&
+          p.y < st.zTop + st.len + 0.8,
+      );
+      if (inStair) continue;
+      // Cantilevered flying steps sit right in front of the wall: keep just outside the leaning stones
+      // while leaving plenty of walkable tread depth.
+      const low = li ? LEVELS[li - 1]!.h : -1.9;
+      const onFlying = FLYING.some((f) => {
+        if (f.boundary !== li) return false;
+        const run = (p.x - f.x0) * f.dir;
+        return run >= -0.25 && run <= f.n * FLY_SPACING + 0.25;
+      });
+      const climb = clamp((y - low) / Math.max(L.h - low, 0.1));
+      const pad = onFlying ? 0.42 - climb * 0.12 : 0.48;
+      if (s < L.front + pad) {
+        const dsx = (sAt(p.x + 0.1, p.y) - sAt(p.x - 0.1, p.y)) / 0.2;
+        const dsz = (sAt(p.x, p.y + 0.1) - sAt(p.x, p.y - 0.1)) / 0.2;
+        const inv = (L.front + pad - s) / Math.max(dsx * dsx + dsz * dsz, 0.25);
+        p.x += dsx * inv;
+        p.y += dsz * inv;
+      }
+    }
+  }
+
   private push(p: THREE.Vector2) {
     for (const o of OBSTACLES) {
       const dx = p.x - o.x;
@@ -72,6 +108,7 @@ export class Player {
         else p.y += Math.sign(dz) * oz;
       }
     }
+    this.wallPush(p, this.pos.y);
   }
 
   update(dt: number, input: Input | null, yaw: number, env: Env) {
@@ -83,6 +120,15 @@ export class Player {
     const wz = (-Math.cos(yaw) * ax.y - Math.sin(yaw) * ax.x) * v;
     this.vel.x = damp(this.vel.x, wx, 9, dt);
     this.vel.y = damp(this.vel.y, wz, 9, dt);
+
+    // If ever embedded inside a retaining wall face (e.g. after dropping off a ledge), gently slide free.
+    const rescue = new THREE.Vector2(this.pos.x, this.pos.z);
+    this.wallPush(rescue, this.pos.y);
+    if ((rescue.x !== this.pos.x || rescue.y !== this.pos.z) && this.open(rescue.x, rescue.y)) {
+      this.pos.x = damp(this.pos.x, rescue.x, 18, dt);
+      this.pos.z = damp(this.pos.z, rescue.y, 18, dt);
+    }
+
     const steps = Math.max(1, Math.ceil((this.vel.length() * dt) / 0.12));
     let blocked = false;
     for (let i = 0; i < steps; i++) {
@@ -94,18 +140,31 @@ export class Player {
         if (!this.open(q.x, q.y)) return false;
         const g = groundAt(q.x, q.y);
         if (g - this.pos.y > 0.4) return false;
-        // Keep a body's width away from walls, whichever way we slide along them.
-        const l = Math.hypot(dx, dz) || 1;
-        for (const [ox, oz] of [[dx / l, dz / l], [0, -1]] as const) {
-          const w = groundAt(q.x + ox * 0.42, q.y + oz * 0.42) - this.pos.y;
-          if (w > 0.62 && w > groundAt(this.pos.x + ox * 0.42, this.pos.z + oz * 0.42) - this.pos.y - 0.01) return false;
+        // Prevent walking directly into steep side walls (such as stair cheeks) without ever blocking
+        // sliding along a retaining wall or moving away from one.
+        const rx = q.x - this.pos.x;
+        const rz = q.y - this.pos.z;
+        const l = Math.hypot(rx, rz);
+        if (l > 1e-4) {
+          const ox = rx / l;
+          const oz = rz / l;
+          const ahead = groundAt(q.x + ox * 0.34, q.y + oz * 0.34) - this.pos.y;
+          if (ahead > 0.62) return false;
         }
         if (!this.air && this.pos.y - g > 0.55) {
           this.lean += dt / steps;
           blocked = true;
           if (this.lean < 0.28) return false;
           this.air = true;
-          this.vy = 1.6;
+          this.vy = 1.7;
+          // Push clear of the retaining wall lip so the hop lands cleanly on the lower ground or flying step.
+          const hl = Math.hypot(dx, dz) || 1;
+          const nudge = new THREE.Vector2(q.x + (dx / hl) * 0.24, q.y + (dz / hl) * 0.24);
+          if (this.open(nudge.x, nudge.y)) {
+            q.copy(nudge);
+          }
+          this.vel.x = (dx / hl) * Math.max(this.vel.length(), 2.2);
+          this.vel.y = (dz / hl) * Math.max(this.vel.length(), 2.2);
         }
         this.pos.x = q.x;
         this.pos.z = q.y;
@@ -118,8 +177,16 @@ export class Player {
     if (this.air) {
       this.vy -= 13 * dt;
       this.pos.y += this.vy * dt;
-      if (this.pos.y <= g && this.vy < 0) {
-        this.pos.y = g;
+      // Keep the player clear of retaining stones as they descend past the upper terrace lip.
+      const mid = new THREE.Vector2(this.pos.x, this.pos.z);
+      this.wallPush(mid, this.pos.y);
+      if (this.open(mid.x, mid.y)) {
+        this.pos.x = mid.x;
+        this.pos.z = mid.y;
+      }
+      const gNow = groundAt(this.pos.x, this.pos.z);
+      if (this.pos.y <= gNow && this.vy < 0) {
+        this.pos.y = gNow;
         this.air = false;
         this.lean = 0;
         env.play('step-grass', { gain: 1.3 });

@@ -9,6 +9,10 @@ export interface PlotState {
   giant?: number;
   /** Marked by a bird: gives a little extra. */
   sweet?: boolean;
+  /** Watered today from the gourd. */
+  watered?: boolean;
+  /** Grown on its preferred altitude terrace for an heirloom harvest. */
+  heirloom?: boolean;
 }
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
 export type TouchMode = 'auto' | 'on' | 'off';
@@ -22,6 +26,14 @@ export interface Carry {
   name: string;
   tags: string[];
   parts: string[];
+  heirloom?: boolean;
+  special?: boolean;
+}
+export interface DecorState {
+  textile: 'cochineal' | 'indigo' | 'marigold' | 'turquoise';
+  lantern: 'classic' | 'amber' | 'starlight' | 'rose';
+  garland: 'simple' | 'harvest' | 'festive';
+  sign: 'wood' | 'flowers' | 'starlit';
 }
 export interface GameState {
   v: 3;
@@ -55,11 +67,27 @@ export interface GameState {
   scouted: string;
   /** Animal jobs already done today. */
   chores: Record<string, number>;
+  /** Watering gourd charges (0..5), filled at the hot spring. */
+  water: number;
+  /** Heirloom harvest count per tuber species (grown on home terrace). */
+  heirloom: Record<string, number>;
+  /** Oca drying on the sun rack outside the kitchen. */
+  sunRack: { item: string; placedDay: number; readyAt: number; ready: boolean } | null;
+  /** Potato freezing overnight on the summit frost stones. */
+  frostStone: { item: string; placedDay: number; ready: boolean } | null;
+  /** Active offering laid at the summit Apacheta cairn. */
+  offering: { item: string; name: string; blessing: string } | null;
+  /** Per-species friendship score from feeding animals. */
+  bonds: Record<string, number>;
+  /** Cozy kitchen & terrace decorations. */
+  decor: DecorState;
   pos: [number, number];
 }
 
 const KEY = 'small-potatoes-save';
 const SET = 'small-potatoes-settings';
+
+export const defaultDecor = (): DecorState => ({ textile: 'cochineal', lantern: 'classic', garland: 'simple', sign: 'wood' });
 
 export function fresh(): GameState {
   const plots: Record<string, PlotState> = {};
@@ -71,15 +99,25 @@ export function fresh(): GameState {
   });
   return {
     v: 3, day: 1, hour: 7.6, phase: 'day', plots, basket: {}, larder: { amarilla: 4, huayro: 2, 'puma-maki': 1, muna: 2, huacatay: 1 }, found: ['muna', 'huacatay'], dishes: [], met: {}, lastSeen: {}, blessingsSeen: [], active: [], pending: [], rich: 0,
-    servedTonight: [], cast: [], carrying: null, hints: [], weeds: ['l0a', 'l2a', 'l4b'], finds: [], scouted: '', chores: {}, pos: [1.6, 24.6],
+    servedTonight: [], cast: [], carrying: null, hints: [], weeds: ['l0a', 'l2a', 'l4b'], finds: [], scouted: '', chores: {},
+    water: 0, heirloom: {}, sunRack: null, frostStone: null, offering: null, bonds: {}, decor: defaultDecor(),
+    pos: [1.6, 24.6],
   };
 }
 
 export function load(): GameState | null {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as GameState | null;
+    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<GameState> | null;
     if (!s || s.v !== 3) return null;
-    return { ...fresh(), ...s, plots: { ...fresh().plots, ...s.plots } };
+    const base = fresh();
+    return {
+      ...base,
+      ...s,
+      plots: { ...base.plots, ...s.plots },
+      heirloom: { ...base.heirloom, ...(s.heirloom ?? {}) },
+      bonds: { ...base.bonds, ...(s.bonds ?? {}) },
+      decor: { ...base.decor, ...(s.decor ?? {}) },
+    };
   } catch {
     return null;
   }

@@ -146,7 +146,7 @@ export class Terrain {
   }
 
   private buildSlope() {
-    const n = 150;
+    const n = 100;
     const size = 190;
     const pos: number[] = [];
     const mask: number[] = [];
@@ -180,7 +180,7 @@ export class Terrain {
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, ground);
     m.receiveShadow = true;
-    m.castShadow = true;
+    m.castShadow = false;
     this.root.add(m);
   }
 

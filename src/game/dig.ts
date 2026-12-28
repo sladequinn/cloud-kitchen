@@ -53,6 +53,7 @@ export class Dig implements Activity {
   private current: Buried | null = null;
   private leaving = -1;
   private firstFind: boolean;
+  private happy: boolean;
   private def: Tuber;
   private c = new THREE.Vector3();
   private strokes = 0;
@@ -61,12 +62,13 @@ export class Dig implements Activity {
   private bits: { x: number; z: number; s: number; h: number; v: number; vx: number; vz: number; r: number }[] = [];
   private tug: Buried | null = null;
   private keyStroke: { t: number; a: number; at: THREE.Vector3 } | null = null;
+  private lastDigSound = -9;
 
   constructor(private env: Env, private plot: PlotPos, private done: (got: number, id: string) => void) {
     const st = env.state.plots[plot.id]!;
     const def = (this.def = tuber(st.crop!)!);
     this.firstFind = !env.state.found.includes(def.id);
-    const happy = plot.bed.level >= def.home[0] && plot.bed.level <= def.home[1];
+    const happy = (this.happy = plot.bed.level >= def.home[0] && plot.bed.level <= def.home[1]);
     const n = st.giant ? 6 : happy ? 3 : 2;
     const r = rng(plot.col * 31 + plot.row * 7 + env.state.day * 101 + plot.bed.level);
     this.c.set(plot.x, plot.y, plot.z);
@@ -210,13 +212,13 @@ export class Dig implements Activity {
       const edge = smooth(R, R - 0.12, Math.hypot(this.px[k]!, this.pz[k]!));
       const near = Math.exp(-(ex * ex + ez * ez) / 0.0135) * edge;
       const floor = this.base[k]! - 0.17;
-      const cut = Math.min(Math.max(0, this.hgt[k]! - floor), near * power * 0.062);
+      const cut = Math.min(Math.max(0, this.hgt[k]! - floor), near * power * 0.072);
       this.hgt[k]! -= cut * (0.75 + noise2(this.px[k]! * 30, this.pz[k]! * 30, this.strokes) * 0.5);
       this.fresh[k] = Math.min(1, this.fresh[k]! + near * power * 0.75);
       const ax = ex - ux * 0.17;
       const az = ez - uz * 0.17;
       const pile = Math.exp(-(ax * ax + az * az) / 0.011) * edge;
-      if (this.hgt[k]! < this.base[k]! + 0.2) this.hgt[k]! += pile * power * 0.02;
+      if (this.hgt[k]! < this.base[k]! + 0.2) this.hgt[k]! += pile * power * 0.022;
     }
     this.strokes++;
     for (const b of this.bits) {
@@ -228,14 +230,17 @@ export class Dig implements Activity {
       b.vz = uz * f * 0.55 + (Math.random() - 0.5) * 0.35;
     }
     const at = new THREE.Vector3(this.c.x + x, this.c.y + 0.2, this.c.z + z);
-    this.env.par.burst(Math.round(5 + power * 6), () => ({
+    this.env.par.burst(Math.round(4 + power * 5), () => ({
       pos: at, spread: 0.06, size: 0.012 + Math.random() * 0.022, life: 1.1, kind: 1, alpha: 1, gravity: 5.2, floor: this.c.y + 0.12, color: Math.random() < 0.5 ? 0x7a5236 : 0x573722,
       vel: new THREE.Vector3(ux * (0.35 + Math.random() * 0.6) + (Math.random() - 0.5) * 0.4, 0.7 + Math.random() * 1.0, uz * (0.35 + Math.random() * 0.6) + (Math.random() - 0.5) * 0.4),
     }));
     this.env.par.emit({ pos: at, spread: 0.08, size: 0.22, grow: 0.25, life: 0.9, alpha: 0.13, color: 0xb08a63, vel: new THREE.Vector3(ux * 0.2, 0.2, uz * 0.2) });
-    this.env.play('dig', { gain: 0.6 + power * 0.4, pan: clamp(x * 2, -0.6, 0.6) });
-    this.env.cook.digSwing += 1.3;
-    this.plantTilt += (Math.random() - 0.5) * 0.35;
+    if (this.env.time - this.lastDigSound >= 0.48) {
+      this.lastDigSound = this.env.time;
+      this.env.play('dig', { gain: 0.55 + power * 0.32, pan: clamp(x * 2, -0.6, 0.6) });
+    }
+    this.env.cook.pulseDig(0.45);
+    this.plantTilt += (Math.random() - 0.5) * 0.28;
     for (const t of this.tubers) if (Math.hypot(t.home.x - x, t.home.z - z) < 0.16) t.jig = 1;
   }
 
@@ -371,9 +376,28 @@ export class Dig implements Activity {
   private collect(t: Buried) {
     t.state = 'done';
     t.mesh.visible = false;
-    const giant = t.mesh.scale.x > 1.6 && this.tubers[0] === t && this.env.state.plots[this.plot.id]!.giant;
-    add(this.env.state.basket, this.def.id, giant ? 4 : this.tubers[0] === t && this.env.state.plots[this.plot.id]!.sweet ? 2 : 1);
+    const st = this.env.state.plots[this.plot.id]!;
+    const first = this.tubers[0] === t;
+    const giant = t.mesh.scale.x > 1.6 && first && st.giant;
+    const heirloom = first && !giant && (this.happy || !!st.heirloom);
+    const qty = giant ? 4 : 1 + (first && st.sweet ? 1 : 0) + (heirloom ? 1 : 0);
+    add(this.env.state.basket, this.def.id, qty);
     if (giant) this.env.ui.toast('It takes both arms. It counts as four.');
+    else if (heirloom) {
+      add(this.env.state.heirloom, this.def.id, 1);
+      this.env.par.burst(18, () => ({
+        pos: this.c.clone().add(new THREE.Vector3(0, 0.35, 0)),
+        spread: 0.36,
+        size: 0.036,
+        kind: 2,
+        alpha: 1,
+        life: 1.8,
+        color: 0xffe17a,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.7 + Math.random() * 0.7, (Math.random() - 0.5) * 0.9),
+        drag: 0.7,
+      }));
+      this.env.ui.toast(`Heirloom ${this.def.name}! Grown on its favorite terrace (+1 bonus).`, 4.5);
+    }
     this.env.play('pluck');
     this.current = null;
     if (this.tubers.every((q) => q.state === 'done')) this.finish();
@@ -471,13 +495,13 @@ export class Dig implements Activity {
             const dx = at.x - this.last.x;
             const dz = at.z - this.last.z;
             this.strokeLen += Math.hypot(dx, dz);
-            if (this.strokeLen > 0.055 && Math.hypot(at.x, at.z) < R) {
-              this.stroke(at.x, at.z, dx, dz, clamp(this.strokeLen * 9, 0.6, 1.25));
+            if (this.strokeLen > 0.075 && Math.hypot(at.x, at.z) < R) {
+              this.stroke(at.x, at.z, dx, dz, clamp(this.strokeLen * 8.5, 0.7, 1.25));
               this.strokeLen = 0;
               this.last = at;
             }
           } else {
-            if (Math.hypot(at.x, at.z) < R) this.stroke(at.x, at.z, Math.random() - 0.5, 0.6, 0.6);
+            if (Math.hypot(at.x, at.z) < R) this.stroke(at.x, at.z, Math.random() - 0.5, 0.6, 0.65);
             this.last = at;
           }
         }
@@ -496,15 +520,22 @@ export class Dig implements Activity {
         if (target) this.keyStroke = { t: 0, a: Math.random() * TAU, at: target.home };
         else if (left[0]) {
           this.tug = left.reduce((a, t) => (t.bare > a.bare ? t : a));
-          env.play('dig', { gain: 0.5 });
+          if (env.time - this.lastDigSound >= 0.48) {
+            this.lastDigSound = env.time;
+            env.play('dig', { gain: 0.5 });
+          }
         }
       }
       if (this.keyStroke) {
         const k = this.keyStroke;
         const was = k.t;
-        k.t += dt * 3.4;
-        for (let i = 0; i < 4; i++) if (was < i / 4 && k.t >= i / 4) this.stroke(k.at.x + (i / 4 - 0.4) * 0.16 * Math.cos(k.a), k.at.z + (i / 4 - 0.4) * 0.16 * Math.sin(k.a), Math.cos(k.a), Math.sin(k.a), 0.95);
-        if (k.t === 0 || was === 0) this.stroke(k.at.x, k.at.z, Math.cos(k.a), Math.sin(k.a), 0.9);
+        k.t += dt * 1.65;
+        if (was === 0) this.stroke(k.at.x - 0.07 * Math.cos(k.a), k.at.z - 0.07 * Math.sin(k.a), Math.cos(k.a), Math.sin(k.a), 1.0);
+        for (let i = 1; i <= 3; i++) {
+          if (was < i / 3 && k.t >= i / 3) {
+            this.stroke(k.at.x + (i / 3 - 0.5) * 0.16 * Math.cos(k.a), k.at.z + (i / 3 - 0.5) * 0.16 * Math.sin(k.a), Math.cos(k.a), Math.sin(k.a), 1.05);
+          }
+        }
         if (k.t >= 1) this.keyStroke = null;
       }
       const allBare = left.length && bare.length === left.length;
