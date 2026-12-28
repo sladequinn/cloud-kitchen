@@ -1,0 +1,6 @@
+{
+  "name": "Small Potatoes: Cloud Kitchen",
+  "description": "An Andean mountain cloud kitchen game where you forage heirloom potatoes, cook over a clay hearth, and serve travelers and mountain spirits—playable on desktop and mobile.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
