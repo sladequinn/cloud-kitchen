@@ -31,6 +31,8 @@ export interface Soundscape {
 export interface PlayOpts {
   gain?: number;
   pan?: number;
+  /** Optional playback pitch multiplier (used for melodic voice chirps). */
+  rate?: number;
 }
 
 export const SOUND_EVENTS = [
@@ -38,6 +40,7 @@ export const SOUND_EVENTS = [
   'peel', 'chop', 'sizzle', 'stir', 'pour', 'serve',
   'lantern', 'bell', 'spirit-arrive', 'blessing', 'discover', 'ui',
   'alpaca-hum', 'llama-hum', 'vizcacha-chirp', 'capybara-purr', 'hummingbird',
+  'chirp', 'net', 'stamp', 'emote',
 ] as const;
 
 export type SoundEvent = (typeof SOUND_EVENTS)[number];

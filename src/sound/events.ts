@@ -525,6 +525,61 @@ export const EVENTS: Record<SoundEvent, EventDef> = {
       return [L, R];
     },
   },
+
+  chirp: {
+    level: -30.5, air: 0.04, ready: 6,
+    render: (sr, rng) => mono(sr, 0.095, (b) => {
+      // Warm soft clay-ocarina / wooden syllable blip (pitch-shifted per speaker via playbackRate).
+      const f = 440;
+      const glide = rng.range(0.96, 1.07);
+      chirp(b, sr, 0.002, f, glide, 0.068, 0.52);
+      addMode(b, sr, 0.002, f * 1.99, 0.12, 0.032, 0.002);
+      addNoise(b, sr, rng, 0.001, 0.025, { freq: 1400, q: 1.5, amp: 0.06, env: swell(0.2, 2) });
+    }),
+  },
+
+  net: {
+    level: -22.5, air: 0.08, ready: 3,
+    render: (sr, rng) => mono(sr, 0.42, (b) => {
+      // Crisp woven catching-net swoosh through mountain air + soft bamboo tap.
+      addNoise(b, sr, rng, 0.01, 0.24, { freq: 520, freqEnd: 1850, q: 1.1, amp: 0.55, env: swell(0.32, 1.8) });
+      addNoise(b, sr, rng, 0.06, 0.22, { freq: 1650, freqEnd: 780, q: 1.2, amp: 0.35, env: swell(0.25, 2.2) });
+      addWood(b, sr, rng, 0.03, 0.16, 0.72, 0.45);
+    }),
+  },
+
+  stamp: {
+    level: -22, air: 0.16, ready: 2,
+    render: (sr, rng) => {
+      // Tactile wooden ink-stamp thump followed by a bright two-note charango sparkle.
+      const notes: Note[] = [
+        { inst: 'charango', t: 0.09, midi: 69, vel: 0.48 },
+        { inst: 'charango', t: 0.18, midi: 76, vel: 0.58 },
+        { inst: 'harp', t: 0.18, midi: 64, vel: 0.26 },
+      ];
+      const phrase = renderPhrase(sr, rng, notes);
+      const len = 1.4;
+      const thump = make(sr, len);
+      addDrop(thump, sr, 0.004, 195, 92, 0.014, 0.65, 0.09, 0.002);
+      addWood(thump, sr, rng, 0.006, 0.42, 0.85, 0.55);
+      addNoise(thump, sr, rng, 0.004, 0.045, { type: 'lp', freq: 950, amp: 0.28, env: swell(0.08, 2.4) });
+      return phrase.map((ch) => {
+        const out = make(sr, len);
+        mix(out, ch, 0.85);
+        mix(out, thump, 1);
+        return out;
+      });
+    },
+  },
+
+  emote: {
+    level: -27, air: 0.14, ready: 4,
+    render: (sr, rng) => mono(sr, 0.32, (b) => {
+      const f = rng.pick([587.3, 659.2, 784]);
+      chirp(b, sr, 0.005, f * 0.82, 1.28, 0.11, 0.42);
+      addMode(b, sr, 0.055, f * 1.5, 0.34, 0.18, 0.002);
+    }),
+  },
 };
 
 /** Rubbed-glass tone: slow bloom, slow fade, gentle tremble. */

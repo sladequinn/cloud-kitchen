@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { angleDelta, clamp, damp } from '../core/math';
 import type { Input } from '../core/input';
-import { ALL_STAIRS, BOXES, FLYING, FLY_SPACING, GATE, groundAt, LEVELS, OBSTACLES, onDeck, pathDistance, sAt, SPRING, SPRING_Y, wildness } from '../world/layout';
+import { ALL_STAIRS, BOXES, FLYING, FLY_SPACING, GATE, groundAt, inExpandedArea, LEVELS, OBSTACLES, onBridge, onCrest, onDeck, onSaltPans, onSummitStair, onWaystation, pathDistance, sAt, SPRING, SPRING_Y, wildness } from '../world/layout';
 import type { Cook } from './cook';
 import type { Env } from './env';
 import { WALKERS, type Walker } from './nav';
@@ -34,13 +34,16 @@ export class Player {
   }
 
   private open(x: number, z: number): boolean {
-    if (z > GATE.zTop + GATE.len - 1.2 || sAt(x, z) < -30.2) return false;
+    if (inExpandedArea(x, z)) return true;
+    if (Math.abs(x - GATE.x) < GATE.w / 2 - 0.08 && z > GATE.zTop - 0.6 && z <= GATE.zTop + GATE.len + 0.6) return true;
+    if (z > GATE.zTop + GATE.len - 0.5 || sAt(x, z) < -30.2) return false;
     if (wildness(x, z) > 0.6) return Math.abs(x - GATE.x) < GATE.w / 2 - 0.1 && z > GATE.zTop - 0.6;
     return true;
   }
 
   /** Smoothly keep the player clear of retaining wall stone faces when below the upper terrace. */
   private wallPush(p: THREE.Vector2, y: number) {
+    if (inExpandedArea(p.x, p.y)) return;
     for (let li = 0; li < LEVELS.length; li++) {
       const L = LEVELS[li]!;
       if (y >= L.h - 0.45) continue;
@@ -104,8 +107,8 @@ export class Player {
       const ox = b.hw + R - Math.abs(dx);
       const oz = b.hd + R - Math.abs(dz);
       if (ox > 0 && oz > 0) {
-        if (ox < oz) p.x += Math.sign(dx) * ox;
-        else p.y += Math.sign(dz) * oz;
+        if (ox < oz) p.x += (dx >= 0 ? 1 : -1) * ox;
+        else p.y += (dz >= 0 ? 1 : -1) * oz;
       }
     }
     this.wallPush(p, this.pos.y);
@@ -199,7 +202,14 @@ export class Player {
       this.stepAt += this.speed * dt;
       if (this.stepAt > 1.05) {
         this.stepAt = 0;
-        const stone = onDeck(this.pos.x, this.pos.z) || pathDistance(this.pos.x, this.pos.z) < 1.2;
+        const stone =
+          onDeck(this.pos.x, this.pos.z) ||
+          onBridge(this.pos.x, this.pos.z) ||
+          onWaystation(this.pos.x, this.pos.z) ||
+          onSaltPans(this.pos.x, this.pos.z) ||
+          onCrest(this.pos.x, this.pos.z) ||
+          onSummitStair(this.pos.x, this.pos.z) ||
+          pathDistance(this.pos.x, this.pos.z) < 1.2;
         env.play(stone ? 'step-stone' : 'step-grass', { gain: 0.5 });
         if (wade) env.par.burst(6, () => ({ pos: this.pos.clone().setY(SPRING_Y + 0.03), spread: 0.15, size: 0.045, life: 0.5, alpha: 0.6, kind: 1, gravity: 5, color: 0xd6f2ec, vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 1.1, (Math.random() - 0.5) * 1.2) }));
       }
@@ -215,6 +225,9 @@ export class Player {
     this.cook.root.rotation.y = this.heading;
   }
   get onStairs(): boolean {
-    return ALL_STAIRS.some((s) => Math.abs(this.pos.x - s.x) < s.w / 2 && this.pos.z > s.zTop && this.pos.z < s.zTop + s.len);
+    return (
+      onSummitStair(this.pos.x, this.pos.z) ||
+      ALL_STAIRS.some((s) => Math.abs(this.pos.x - s.x) < s.w / 2 && this.pos.z > s.zTop && this.pos.z < s.zTop + s.len)
+    );
   }
 }

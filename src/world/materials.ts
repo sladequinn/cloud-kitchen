@@ -324,11 +324,13 @@ export const TEXTILE = {
 };
 const BANDS = Object.values(TEXTILE);
 
-export const TEXTILE_PALETTES: Record<'cochineal' | 'indigo' | 'marigold' | 'turquoise', string[]> = {
+export const TEXTILE_PALETTES: Record<'cochineal' | 'indigo' | 'marigold' | 'turquoise' | 'weaver-gold' | 'festival', string[]> = {
   cochineal: Object.values(TEXTILE),
   indigo: ['#223062', '#334d8a', '#f2e3c2', '#e9b23a', '#4a85a8', '#1a2042', '#9568b8'],
   marigold: ['#e59a1e', '#c9561e', '#f4dc9e', '#9c2c24', '#d87e28', '#5e3b1e', '#6f8f34'],
   turquoise: ['#1b878c', '#2fa89c', '#f2e3c2', '#b92a6a', '#264d75', '#e5b23a', '#1d4d54'],
+  'weaver-gold': ['#d99b26', '#9e1c34', '#f8e6bd', '#226b68', '#5d2248', '#f0b842', '#2b1b24'],
+  festival: ['#f5b832', '#d43356', '#fff1cc', '#2a4a82', '#ef7626', '#2aa49c', '#3c1e38'],
 };
 
 function drawBand(g: CanvasRenderingContext2D, r: Rng, y: number, h: number, W: number, kind: number, bands: string[]) {

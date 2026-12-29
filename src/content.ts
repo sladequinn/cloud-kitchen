@@ -118,12 +118,16 @@ export interface Herb {
   plant: PlantStyle;
   leaf: string;
   flower: string;
+  /** True for wild/mineral specialties gathered at dedicated world landmarks rather than planted in beds. */
+  forage?: boolean;
 }
 export const HERBS: Herb[] = [
   { id: 'muna', name: 'Muña', note: 'Andean mint. Good for the altitude and for sitting quietly.', tags: ['minty', 'calm'], plant: 'mint', leaf: '#6f9a5c', flower: '#e8e4f5' },
   { id: 'huacatay', name: 'Huacatay', note: 'Black mint, though it is really a marigold. It has made peace with this.', tags: ['herbal', 'bold'], plant: 'fern', leaf: '#3f7438', flower: '#e9c13a' },
   { id: 'hierba-luisa', name: 'Hierba luisa', note: 'Lemon in a blade of grass.', tags: ['citrus', 'bright'], plant: 'grass', leaf: '#93b558', flower: '#dfe6a0' },
   { id: 'manzanilla', name: 'Manzanilla', note: 'Chamomile. Small suns for people who have trouble with evenings.', tags: ['floral', 'calm'], plant: 'daisy', leaf: '#7ba355', flower: '#fffaf0' },
+  { id: 'lucuma', name: 'Lúcuma', note: 'Gold of the Incas, gathered across the rope bridge. Velvety, maple-warm, and faintly like butterscotch.', tags: ['sweet', 'creamy', 'golden', 'rare'], plant: 'potato', leaf: '#4c7a36', flower: '#e8a232', forage: true },
+  { id: 'sal-rosada', name: 'Sal Rosada', note: 'Sun-evaporated pink mountain salt raked from the mineral pools below the hot spring.', tags: ['savory', 'bright', 'bold', 'rare'], plant: 'daisy', leaf: '#f2c4c0', flower: '#ffe4df', forage: true },
 ];
 
 export type StepKind = 'peel' | 'chop' | 'stir' | 'oven' | 'plate' | 'pour';
@@ -149,6 +153,8 @@ export const DISHES: Dish[] = [
   { id: 'picante-de-papa', name: 'Picante de papa', blurb: 'Potatoes in a brick-red panca pepper sauce, more warm than fierce.', wants: [['huayro', 'puma-maki', 'qachun-waqachi'], ['mashua', 'huayro', 'oca']], steps: ['peel', 'chop', 'stir', 'plate'], tags: ['peppery', 'warm', 'bold', 'spicy', 'hot', 'hearty'], look: { style: 'sauced', sauce: '#b8432a', garnish: '#e8d9a8' } },
   { id: 'picarones', name: 'Picarones', blurb: 'Sweet potato rings, crisp outside, with dark cane syrup.', wants: [['camote']], steps: ['peel', 'stir', 'oven', 'plate'], tags: ['sweet', 'warm', 'orange', 'crispy', 'surprising'], look: { style: 'rings', sauce: '#6d2f12', garnish: '#d98a34' } },
   { id: 'mazamorra-de-oca', name: 'Mazamorra de oca', blurb: 'Velvety golden pudding coaxed from sun-sweetened oca and spice.', wants: [['oca-dulce']], steps: ['chop', 'stir', 'plate'], tags: ['sweet', 'warm', 'golden', 'creamy', 'bright'], look: { style: 'stew', sauce: '#e7a436', garnish: '#7a2c48' } },
+  { id: 'mazamorra-de-lucuma', name: 'Crema de lúcuma', blurb: 'Maple-sweet golden lúcuma custard whipped over warm highland tubers.', wants: [['lucuma'], ['camote', 'oca-dulce', 'amarilla', '*']], steps: ['chop', 'stir', 'plate'], tags: ['sweet', 'creamy', 'golden', 'warm', 'rare'], look: { style: 'layers', sauce: '#eb9d2e', garnish: '#f8e6b4' } },
+  { id: 'papa-a-la-sal', name: 'Papas a la sal rosada', blurb: 'Crisp-skinned mountain potatoes roasted in sparkling pink mineral salt.', wants: [['*'], ['sal-rosada']], steps: ['oven', 'plate'], tags: ['savory', 'crispy', 'bright', 'earthy', 'warm'], look: { style: 'roast', sauce: '#d9988c', garnish: '#f8d6cf' } },
   { id: 'sopa-de-chuno', name: 'Sopa de chuño', blurb: 'Silky ivory mountain soup made from frost-cured chuño and fresh herbs.', wants: [['chuno']], steps: ['chop', 'stir', 'plate'], tags: ['earthy', 'hearty', 'brothy', 'steaming', 'homely'], look: { style: 'stew', sauce: '#dfd5be', garnish: '#4f7a38' } },
   { id: 'choclo-con-queso', name: 'Choclo con queso', blurb: 'Plump rounds of warm Andean choclo beside slabs of fresh highland cheese.', wants: [['choclo']], steps: ['oven', 'plate'], tags: ['sweet', 'warm', 'golden', 'creamy', 'fresh'], look: { style: 'corn', sauce: '#f5d24e', garnish: '#faf6eb' } },
   { id: 'chicha-morada', name: 'Chicha morada', blurb: 'Spiced purple highland corn nectar, bright with citrus and cinnamon.', wants: [['maiz-morado']], steps: ['stir', 'pour'], tags: ['sweet', 'floral', 'bright', 'bold', 'cold', 'fresh'], look: { style: 'cup', sauce: '#561844', garnish: '#c9e05a' } },
@@ -169,36 +175,603 @@ export const BLESSINGS: Record<string, { name: string; dawn: string; small: stri
   'helpful-llama': { name: 'An industrious llama', dawn: 'The llama has already dug a row and stacked it by the kitchen. She expects no thanks. She expects some thanks.', small: 'The llama has brought one potato to the kitchen, unasked, and is waiting to be told how good she is.' },
 };
 
+export type UnlockRule =
+  | { kind: 'guest'; id: string; visits: number; who: string }
+  | { kind: 'spirit'; visits: number }
+  | { kind: 'dishes'; count: number }
+  | { kind: 'found'; count: number }
+  | { kind: 'heirloom'; count: number }
+  | { kind: 'served'; count: number }
+  | { kind: 'bonds'; count: number }
+  | { kind: 'trader'; id: string };
+
 export interface DecorOption {
   id: string;
   name: string;
   note: string;
   swatch: string;
+  unlock?: UnlockRule;
 }
-export const DECOR_CATALOG: Record<'textile' | 'lantern' | 'garland' | 'sign', DecorOption[]> = {
+
+export type DecorCategory = 'textile' | 'lantern' | 'garland' | 'sign' | 'tabletop' | 'wall' | 'cookware' | 'seating';
+export type CookCategory = 'hat' | 'hair' | 'hairColor' | 'skin' | 'outfit' | 'shawl' | 'apron' | 'pin' | 'bundle';
+
+export const DECOR_CATALOG: Record<DecorCategory, DecorOption[]> = {
   textile: [
     { id: 'cochineal', name: 'Cochineal Classic', note: 'Woven crimson, marigold and highland turquoise.', swatch: '#b92638' },
     { id: 'indigo', name: 'Indigo Night', note: 'Deep twilight blue stitched with starlight gold.', swatch: '#283f78' },
     { id: 'marigold', name: 'Marigold Sun', note: 'Warm saffron and terracotta from the low terraces.', swatch: '#e2a332' },
     { id: 'turquoise', name: 'Glacier Turquoise', note: 'Cool spring-water weaves with bright plum stripes.', swatch: '#238c84' },
+    { id: 'weaver-gold', name: 'Master Weaver’s Gold', note: 'Sun-gold ceremonial stripes gifted from Justina’s loom.', swatch: '#dfa12a', unlock: { kind: 'guest', id: 'weaver', visits: 1, who: 'Justina the Weaver' } },
+    { id: 'festival', name: 'Lantern Festival Weave', note: 'Bright ruby, saffron, and sky-teal loomwork traded from the Llama Caravan.', swatch: '#e0425f', unlock: { kind: 'trader', id: 'decor:textile:festival' } },
   ],
   lantern: [
     { id: 'classic', name: 'Warm Clay', note: 'Soft apricot gourd light.', swatch: '#ff9b3a' },
     { id: 'amber', name: 'Golden Honey', note: 'Deep golden hearth-fire.', swatch: '#ffbd42' },
     { id: 'starlight', name: 'Starlight Pearl', note: 'Pale moonlit cream with warm gold.', swatch: '#ffe9b8' },
     { id: 'rose', name: 'Rose Dusk', note: 'Cantuta blush and ember glow.', swatch: '#ff7b82' },
+    { id: 'camp', name: 'Alpine Camp Glow', note: 'Crisp highland jade lantern light from the pass.', swatch: '#78d4a2', unlock: { kind: 'guest', id: 'hiker', visits: 1, who: 'the Hiker' } },
   ],
   garland: [
     { id: 'simple', name: 'Simple Herbs', note: 'A neat hanging bundle above the counter.', swatch: '#5f8b3e' },
     { id: 'harvest', name: 'Harvest Garland', note: 'Braided corn, dried herbs and peppers along the eaves.', swatch: '#d69934' },
     { id: 'festive', name: 'Cantuta Blossoms', note: 'Bright mountain bell-flowers draped across the porch.', swatch: '#d92b62' },
+    { id: 'chimes', name: 'Mule-Bell Chimes', note: 'Swaying brass trail bells strung across the eaves.', swatch: '#d4a03c', unlock: { kind: 'guest', id: 'muleteer', visits: 1, who: 'the Muleteer' } },
   ],
   sign: [
     { id: 'wood', name: 'Carved Timber', note: 'Hand-lettered cedar board.', swatch: '#7a4b29' },
     { id: 'flowers', name: 'Painted Cantutas', note: 'Framed with highland blossoms.', swatch: '#c73a58' },
     { id: 'starlit', name: 'Starlit Gold', note: 'Deep indigo lacquer with gilded lettering.', swatch: '#2d375c' },
   ],
+  tabletop: [
+    { id: 'cantuta', name: 'Cantuta Vase', note: 'Fresh scarlet mountain bells in pale clay.', swatch: '#d3265b' },
+    { id: 'candles', name: 'Beeswax Tapers', note: 'Warm clustered highland candles on clay saucers.', swatch: '#f2cf7e' },
+    { id: 'spices', name: 'Spice Bowls', note: 'Nested bowls of ají, purple corn, and pink salt.', swatch: '#c95a2a', unlock: { kind: 'found', count: 5 } },
+    { id: 'feast', name: 'Harvest Bread Basket', note: 'Woven reed basket overflowing with warm rolls & oca.', swatch: '#c8924a', unlock: { kind: 'dishes', count: 4 } },
+  ],
+  wall: [
+    { id: 'crocks', name: 'Potter’s Crocks', note: 'Classic row of glazed earthenware jars.', swatch: '#8f5233' },
+    { id: 'herbs', name: 'Ají & Garlic Ristras', note: 'Lush braids of crimson peppers and highland garlic.', swatch: '#c43022', unlock: { kind: 'heirloom', count: 1 } },
+    { id: 'tapestry', name: 'Woven Wall Tapestry', note: 'A ceremonial hand-loomed textile draped along the wall.', swatch: '#a32042', unlock: { kind: 'guest', id: 'weaver', visits: 1, who: 'Justina the Weaver' } },
+  ],
+  cookware: [
+    { id: 'clay', name: 'Dark Clayware', note: 'Seasoned hand-thrown mountain clay pot.', swatch: '#6e3a24' },
+    { id: 'terracotta', name: 'Sun Terracotta', note: 'Warm burnished ochre ceramic glaze.', swatch: '#c46334' },
+    { id: 'copper', name: 'Hammered Copper', note: 'Gleaming forged copper pot warmed by the hearth.', swatch: '#d27c42', unlock: { kind: 'served', count: 4 } },
+  ],
+  seating: [
+    { id: 'woven', name: 'Woven Cushions', note: 'Hand-loomed cushions tied to cedar stools.', swatch: '#b92638' },
+    { id: 'cedar', name: 'Carved Cedar', note: 'Clean hewn mountain timber stools.', swatch: '#8f623c' },
+    { id: 'plush', name: 'Alpaca Fleece', note: 'Cloud-soft cream alpaca wool stool throws.', swatch: '#efe5d1', unlock: { kind: 'bonds', count: 3 } },
+  ],
 };
+
+export const COOK_CATALOG: Record<CookCategory, DecorOption[]> = {
+  skin: [
+    { id: 'bronze', name: 'Highland Bronze', note: 'Warm sun-kissed highland tone.', swatch: '#b9754c' },
+    { id: 'ochre', name: 'Golden Ochre', note: 'Warm honeyed mountain glow.', swatch: '#d19868' },
+    { id: 'terracotta', name: 'Warm Terracotta', note: 'Rich toasted cinnamon warmth.', swatch: '#9c5b3b' },
+    { id: 'mahogany', name: 'Deep Mahogany', note: 'Deep earthy chestnut tone.', swatch: '#6d3e2a' },
+    { id: 'rose', name: 'Mountain Rose', note: 'Light warm apricot tone.', swatch: '#e2b191' },
+  ],
+  hair: [
+    { id: 'braids', name: 'Twin Plaits', note: 'Classic twin woven highland braids.', swatch: '#2a2026' },
+    { id: 'plait', name: 'Single Low Braid', note: 'One thick woven plait draped down the back.', swatch: '#392c33' },
+    { id: 'bun', name: 'Pinned High Bun', note: 'Neat knotted bun with carved cedar hairpins.', swatch: '#4a3638' },
+    { id: 'waves', name: 'Loose Waves', note: 'Sweeping shoulder-length highland hair.', swatch: '#241c24' },
+  ],
+  hairColor: [
+    { id: 'raven', name: 'Raven Ink', note: 'Deep midnight charcoal.', swatch: '#1a1317' },
+    { id: 'espresso', name: 'Roasted Espresso', note: 'Warm dark coffee brown.', swatch: '#3b241c' },
+    { id: 'chestnut', name: 'Warm Chestnut', note: 'Sunlit cedar brown.', swatch: '#6a3c26' },
+    { id: 'auburn', name: 'Copper Auburn', note: 'Autumn clay & ember red.', swatch: '#8a3924' },
+    { id: 'silver', name: 'Cloud Silver', note: 'Moonlit highland frost.', swatch: '#a8a3a6' },
+  ],
+  hat: [
+    { id: 'montera', name: 'Cusco Montera', note: 'Iconic upturned crimson dish hat with woven rim.', swatch: '#8e1b30' },
+    { id: 'sombrero', name: 'Highland Sombrero', note: 'Wide-brim felt sun hat with woven band.', swatch: '#705139' },
+    { id: 'headband', name: 'Woven Headband', note: 'Embroidered band with a cantuta rosette.', swatch: '#d9285b' },
+    { id: 'none', name: 'Bare-Headed', note: 'Let the mountain breeze catch your hair.', swatch: '#c9b394' },
+    { id: 'chullo', name: 'Alpaca Chullo', note: 'Cozy knitted earflap hat with bright tassels.', swatch: '#d48d28', unlock: { kind: 'guest', id: 'weaver', visits: 1, who: 'Justina the Weaver' } },
+    { id: 'retro-cap', name: 'Neon Sun Cap', note: 'A loud souvenir cap traded by a grateful traveler.', swatch: '#5b2a9d', unlock: { kind: 'guest', id: 'tourist', visits: 1, who: 'the Tourist' } },
+    { id: 'caravan-hat', name: 'Chasqui Sun-Crown', note: 'Woven golden reed crown hung with caravan pom-poms.', swatch: '#e6a82e', unlock: { kind: 'trader', id: 'cook:hat:caravan-hat' } },
+  ],
+  outfit: [
+    { id: 'cochineal', name: 'Cochineal & Teal', note: 'Deep crimson pollera with teal chaqueta.', swatch: '#7e1d34' },
+    { id: 'terracotta', name: 'Terracotta Clay', note: 'Warm brick-red skirt with cream woven bodice.', swatch: '#b54d2b' },
+    { id: 'moss', name: 'Terrace Moss', note: 'Forest moss skirt with sunlit marigold bodice.', swatch: '#3d6b3c' },
+    { id: 'indigo', name: 'Starlit Indigo', note: 'Midnight blue skirt & slate jacket trimmed in gold.', swatch: '#25396e', unlock: { kind: 'dishes', count: 4 } },
+    { id: 'plum', name: 'Spirit Plum', note: 'Twilight violet pollera gifted by mountain spirits.', swatch: '#5c2856', unlock: { kind: 'spirit', visits: 1 } },
+    { id: 'sunset', name: 'Weaver’s Sunset', note: 'Ceremonial saffron & magenta festival attire.', swatch: '#d97a26', unlock: { kind: 'guest', id: 'weaver', visits: 2, who: 'Justina the Weaver' } },
+    { id: 'caravan', name: 'Caravan Saffron', note: 'Spiced coral & sky-turquoise traveling silk from the Caravan.', swatch: '#df6b35', unlock: { kind: 'trader', id: 'cook:outfit:caravan' } },
+  ],
+  shawl: [
+    { id: 'cochineal', name: 'Cochineal Lliclla', note: 'Classic crimson and turquoise mountain weave.', swatch: '#b92638' },
+    { id: 'marigold', name: 'Marigold Sun', note: 'Golden saffron stripes for bright mornings.', swatch: '#e2a332' },
+    { id: 'turquoise', name: 'Spring Turquoise', note: 'Cool glacier-blue shoulder wrap.', swatch: '#238c84' },
+    { id: 'indigo', name: 'Midnight Weave', note: 'Deep starry indigo woven wrap.', swatch: '#283f78', unlock: { kind: 'found', count: 6 } },
+    { id: 'weaver-gold', name: 'Ceremonial Gold', note: 'Master-loomed gold & cochineal festival cape.', swatch: '#dfa12a', unlock: { kind: 'guest', id: 'weaver', visits: 2, who: 'Justina the Weaver' } },
+  ],
+  apron: [
+    { id: 'linen', name: 'Natural Linen', note: 'Crisp unbleached cotton with woven pocket.', swatch: '#eee3cb' },
+    { id: 'none', name: 'No Apron', note: 'Show off the full pleated pollera skirt.', swatch: '#7e1d34' },
+    { id: 'embroidered', name: 'Heirloom Harvest', note: 'Warm cream linen bordered with scarlet embroidery.', swatch: '#d85440', unlock: { kind: 'heirloom', count: 1 } },
+    { id: 'neon', name: 'Souvenir Apron', note: 'Bright magenta-trimmed kitchen apron from afar.', swatch: '#ff4da6', unlock: { kind: 'guest', id: 'tourist', visits: 2, who: 'the Tourist' } },
+  ],
+  pin: [
+    { id: 'silver', name: 'Hammered Silver', note: 'Traditional highland silver tupu spoon-pin.', swatch: '#d9dee3' },
+    { id: 'gold', name: 'Sun Gold', note: 'Gleaming hammered gold festival brooch.', swatch: '#e2ad3b', unlock: { kind: 'served', count: 5 } },
+    { id: 'turquoise', name: 'Spring Turquoise', note: 'Inlaid turquoise stone brooch.', swatch: '#2ba69e', unlock: { kind: 'bonds', count: 3 } },
+  ],
+  bundle: [
+    { id: 'aguayo', name: 'Aguayo Cloth', note: 'Traditional knotted striped carrying bundle.', swatch: '#b92638' },
+    { id: 'basket', name: 'Woven Reed Basket', note: 'Sturdy hand-plaited highland harvest basket.', swatch: '#b98b4d' },
+    { id: 'pack', name: 'Alpine Trek Pack', note: 'Teal canvas expedition pack gifted by the Hiker.', swatch: '#1c6b70', unlock: { kind: 'guest', id: 'hiker', visits: 1, who: 'the Hiker' } },
+  ],
+};
+
+const SPIRIT_IDS = new Set(['huchuy', 'ukuku', 'muki', 'amaru', 'apacheta', 'phuska', 'phuyu', 'chicotillos']);
+
+export interface UnlockProgressState {
+  met: Record<string, number>;
+  dishes: string[];
+  found: string[];
+  heirloom: Record<string, number>;
+  bonds: Record<string, number>;
+  boughtStyles?: string[];
+}
+
+export function isStyleUnlocked(rule: UnlockRule | undefined, s: UnlockProgressState): boolean {
+  if (!rule) return true;
+  if (rule.kind === 'trader') return (s.boughtStyles ?? []).includes(rule.id);
+  if (rule.kind === 'guest') return (s.met[rule.id] ?? 0) >= rule.visits;
+  if (rule.kind === 'spirit') {
+    const totalSpirits = Object.entries(s.met).reduce((acc, [id, n]) => acc + (SPIRIT_IDS.has(id) ? n : 0), 0);
+    return totalSpirits >= rule.visits;
+  }
+  if (rule.kind === 'dishes') return s.dishes.length >= rule.count;
+  if (rule.kind === 'found') return s.found.length >= rule.count;
+  if (rule.kind === 'heirloom') return Object.values(s.heirloom).reduce((a, b) => a + b, 0) >= rule.count;
+  if (rule.kind === 'served') return Object.values(s.met).reduce((a, b) => a + b, 0) >= rule.count;
+  if (rule.kind === 'bonds') return Object.values(s.bonds).reduce((a, b) => a + b, 0) >= rule.count;
+  return true;
+}
+
+export function unlockHint(rule: UnlockRule, s: UnlockProgressState): string {
+  if (rule.kind === 'trader') return 'Trade with the Llama Caravan at Cloud-Gate Waystation';
+  if (rule.kind === 'guest') {
+    const have = s.met[rule.id] ?? 0;
+    return rule.visits === 1 ? `Serve ${rule.who} once` : `Serve ${rule.who} ${rule.visits} times (${have}/${rule.visits})`;
+  }
+  if (rule.kind === 'spirit') return 'Serve any mountain spirit once';
+  if (rule.kind === 'dishes') return `Cook ${rule.count} different dishes (${s.dishes.length}/${rule.count})`;
+  if (rule.kind === 'found') return `Discover ${rule.count} ingredients (${s.found.length}/${rule.count})`;
+  if (rule.kind === 'heirloom') return 'Harvest an heirloom crop on its home terrace';
+  if (rule.kind === 'served') {
+    const have = Object.values(s.met).reduce((a, b) => a + b, 0);
+    return `Serve ${rule.count} guests (${have}/${rule.count})`;
+  }
+  const have = Object.values(s.bonds).reduce((a, b) => a + b, 0);
+  return `Feed animals ${rule.count} treats (${have}/${rule.count})`;
+}
+
+export interface UnlockableEntry {
+  key: string;
+  name: string;
+  where: 'wardrobe' | 'kitchen';
+  unlock: UnlockRule;
+}
+
+export function allUnlockables(): UnlockableEntry[] {
+  const out: UnlockableEntry[] = [];
+  for (const [cat, list] of Object.entries(COOK_CATALOG)) {
+    for (const opt of list) if (opt.unlock) out.push({ key: `cook:${cat}:${opt.id}`, name: opt.name, where: 'wardrobe', unlock: opt.unlock });
+  }
+  for (const [cat, list] of Object.entries(DECOR_CATALOG)) {
+    for (const opt of list) if (opt.unlock) out.push({ key: `decor:${cat}:${opt.id}`, name: opt.name, where: 'kitchen', unlock: opt.unlock });
+  }
+  return out;
+}
+
+// ---- Highland Critters & Critterpedia ----
+
+export type CritterKind = 'butterfly' | 'dragonfly' | 'beetle' | 'hummingbird' | 'firefly' | 'moth' | 'cicada';
+
+export interface Critter {
+  id: string;
+  name: string;
+  kind: CritterKind;
+  period: 'day' | 'night' | 'any';
+  habitat: string;
+  colorA: string;
+  colorB: string;
+  minCm: number;
+  maxCm: number;
+  note: string;
+  catchLine: string;
+}
+
+export const CRITTERS: Critter[] = [
+  {
+    id: 'cloud-morpho',
+    name: 'Cloud Morpho',
+    kind: 'butterfly',
+    period: 'day',
+    habitat: 'Lower potato terraces',
+    colorA: '#3694f2',
+    colorB: '#9ee2ff',
+    minCm: 7,
+    maxCm: 12,
+    note: 'Flashes sky-blue between potato blossoms whenever the morning fog lifts.',
+    catchLine: 'Like catching a folded piece of clear morning sky.',
+  },
+  {
+    id: 'cantuta-swallowtail',
+    name: 'Cantuta Swallowtail',
+    kind: 'butterfly',
+    period: 'day',
+    habitat: 'Kitchen eaves & courtyard flowers',
+    colorA: '#e03166',
+    colorB: '#f7c948',
+    minCm: 6,
+    maxCm: 10,
+    note: 'Velvet crimson wings dusted with marigold pollen. Loves warm terracotta.',
+    catchLine: 'It matched your kitchen garland so well it almost escaped notice.',
+  },
+  {
+    id: 'spring-darner',
+    name: 'Hot Spring Darner',
+    kind: 'dragonfly',
+    period: 'day',
+    habitat: 'Hot spring & mineral salt pools',
+    colorA: '#22bda8',
+    colorB: '#b0f7ec',
+    minCm: 8,
+    maxCm: 13,
+    note: 'Darts over steaming turquoise pools and skims the pink salt brine without getting wet.',
+    catchLine: 'Fast as a mountain breeze, steady as a compass needle.',
+  },
+  {
+    id: 'jewel-beetle',
+    name: 'Andean Jewel Beetle',
+    kind: 'beetle',
+    period: 'any',
+    habitat: 'Upper terraces & Stone Hollow',
+    colorA: '#259e62',
+    colorB: '#e8c443',
+    minCm: 3,
+    maxCm: 5,
+    note: 'Iridescent emerald carapace that glints like hammered gold near warm stone walls.',
+    catchLine: 'A tiny walking brooch that prefers sun-warmed basalt.',
+  },
+  {
+    id: 'sun-hummingbird',
+    name: 'Sun-Crest Hummingbird',
+    kind: 'hummingbird',
+    period: 'day',
+    habitat: 'Sky-Spur grove & summit ridge',
+    colorA: '#d93860',
+    colorB: '#38a872',
+    minCm: 9,
+    maxCm: 13,
+    note: 'Hovers beside ripening lúcuma blossoms, humming a quick ruby-throated chord.',
+    catchLine: 'You admired it for a heartbeat, sketched its crest, and let it zip back to the orchard.',
+  },
+  {
+    id: 'lantern-firefly',
+    name: 'Lantern Firefly',
+    kind: 'firefly',
+    period: 'night',
+    habitat: 'Starlight Courtyard & steps',
+    colorA: '#ffd84d',
+    colorB: '#fff6b8',
+    minCm: 2,
+    maxCm: 4,
+    note: 'Blinks in slow golden waltzes once the gourd lanterns wake for evening service.',
+    catchLine: 'Soft enough to light a teacup — it will glow happily in a sanctuary jar.',
+  },
+  {
+    id: 'starlight-moth',
+    name: 'Starlight Luna Moth',
+    kind: 'moth',
+    period: 'night',
+    habitat: 'Summit Intihuatana & lantern posts',
+    colorA: '#a6ccff',
+    colorB: '#f2f7ff',
+    minCm: 8,
+    maxCm: 14,
+    note: 'Pale moonlit wings trailing long ribbons; drawn to high granite and starlight.',
+    catchLine: 'Quiet as snowfall and twice as silver.',
+  },
+  {
+    id: 'quinoa-cicada',
+    name: 'Quinoa Cicada',
+    kind: 'cicada',
+    period: 'night',
+    habitat: 'Sky-Spur trees & kitchen terrace',
+    colorA: '#d98c38',
+    colorB: '#f5d28c',
+    minCm: 4,
+    maxCm: 6,
+    note: 'Sings a gentle dusk rattle from high cedar branches until the kettle boils.',
+    catchLine: 'Its amber wings still hum a little evening tune.',
+  },
+];
+
+export const critterById = (id: string) => CRITTERS.find((c) => c.id === id);
+
+// ---- Highland Mini-Seasons & Festival Schedule ----
+
+export type SeasonId = 'bloom' | 'harvest' | 'mist' | 'frost';
+
+export interface SeasonDef {
+  id: SeasonId;
+  name: string;
+  note: string;
+  particleColorA: number;
+  particleColorB: number;
+}
+
+export const SEASONS: SeasonDef[] = [
+  { id: 'bloom', name: 'Cantuta Bloom', note: 'Warm breezes scatter bright cantuta blossoms down every terrace.', particleColorA: 0xffa6c4, particleColorB: 0xffe8b0 },
+  { id: 'harvest', name: 'Golden Harvest', note: 'Crisp amber leaves drift across the sunlit stones.', particleColorA: 0xf2b144, particleColorB: 0xd96b2b },
+  { id: 'mist', name: 'Misty Showers', note: 'Gentle alpine rain taps on woven umbrellas and darkens the rich soil.', particleColorA: 0xcbe4f2, particleColorB: 0x9bc4dc },
+  { id: 'frost', name: 'Starlight Frost', note: 'Clear silver skies and delicate frost motes above the clouds.', particleColorA: 0xe3f2ff, particleColorB: 0xc2d8ff },
+];
+
+export function seasonOf(day: number): SeasonDef {
+  return SEASONS[Math.floor((Math.max(1, day) - 1) / 3) % SEASONS.length]!;
+}
+
+/** Every 3rd night brings a Lantern Festival where glowing sky lanterns drift up from the clouds. */
+export const isFestivalNight = (day: number) => day > 0 && day % 3 === 0;
+
+/** The Traveling Llama Caravan visits Cloud-Gate Waystation on odd days (including Day 1). */
+export const isCaravanDay = (day: number) => day > 0 && day % 2 === 1;
+
+// ---- Cozy Ridge Stamps & Sun Beads ----
+
+export interface DailyStampDef {
+  id: string;
+  title: string;
+  note: string;
+  target: number;
+  beads: number;
+}
+
+export const DAILY_STAMPS: DailyStampDef[] = [
+  { id: 'harvest', title: 'Terrace Harvest', note: 'Dig up, pick, or forage 2 ingredients.', target: 2, beads: 3 },
+  { id: 'critter', title: 'Net & Wonder', note: 'Catch a highland critter fluttering around the ridge.', target: 1, beads: 3 },
+  { id: 'chat', title: 'Ridge Hello', note: 'Chat with a daytime neighbor visiting the ridge.', target: 1, beads: 2 },
+  { id: 'water', title: 'Mountain Spring', note: 'Water a young sprout with the hot-spring gourd.', target: 1, beads: 2 },
+  { id: 'pet', title: 'Kind Hands', note: 'Pet or share a snack with one of the animals.', target: 1, beads: 2 },
+  { id: 'fire', title: 'Courtyard Hearth', note: 'Stoke the cedar firepit in the Starlight Courtyard.', target: 1, beads: 2 },
+  { id: 'cook', title: 'Warm Kettle', note: 'Cook any dish or tea at the kitchen counter.', target: 1, beads: 3 },
+  { id: 'mail', title: 'Valley Post', note: 'Check or send a letter at the Cloud-Gate postbox.', target: 1, beads: 2 },
+];
+
+export function dailyStampsFor(day: number): DailyStampDef[] {
+  const n = DAILY_STAMPS.length;
+  const start = ((Math.max(1, day) - 1) * 3) % n;
+  return [DAILY_STAMPS[start]!, DAILY_STAMPS[(start + 1) % n]!, DAILY_STAMPS[(start + 2) % n]!];
+}
+
+export interface LifetimeStampDef {
+  id: string;
+  title: string;
+  note: string;
+  beads: number;
+  progress: (s: {
+    critters: Record<string, { count: number; bestCm: number }>;
+    favorsDone: number;
+    lettersSent: number;
+    boughtStyles: string[];
+    met: Record<string, number>;
+    found: string[];
+  }) => [number, number];
+}
+
+export const LIFETIME_STAMPS: LifetimeStampDef[] = [
+  {
+    id: 'critter-1',
+    title: 'First Winged Friend',
+    note: 'Catch your first highland critter with the woven net.',
+    beads: 4,
+    progress: (s) => [Math.min(1, Object.keys(s.critters).length), 1],
+  },
+  {
+    id: 'critter-4',
+    title: 'Sanctuary Keeper',
+    note: 'Record 4 different species in the Critterpedia.',
+    beads: 6,
+    progress: (s) => [Math.min(4, Object.keys(s.critters).length), 4],
+  },
+  {
+    id: 'critter-8',
+    title: 'Master Naturalist',
+    note: 'Light every sanctuary jar by recording all 8 critter species.',
+    beads: 10,
+    progress: (s) => [Math.min(8, Object.keys(s.critters).length), 8],
+  },
+  {
+    id: 'favor-1',
+    title: 'Good Neighbor',
+    note: 'Complete a daytime favor for a visiting neighbor.',
+    beads: 4,
+    progress: (s) => [Math.min(1, s.favorsDone), 1],
+  },
+  {
+    id: 'favor-3',
+    title: 'Heart of the Ridge',
+    note: 'Help daytime neighbors with 3 errands.',
+    beads: 7,
+    progress: (s) => [Math.min(3, s.favorsDone), 3],
+  },
+  {
+    id: 'mail-1',
+    title: 'Highland Pen Pal',
+    note: 'Send a letter and gift from the Cloud-Gate postbox.',
+    beads: 4,
+    progress: (s) => [Math.min(1, s.lettersSent), 1],
+  },
+  {
+    id: 'caravan-1',
+    title: 'Caravan Collector',
+    note: 'Trade Sun Beads for a special style from the Llama Caravan.',
+    beads: 5,
+    progress: (s) => [Math.min(1, s.boughtStyles.length), 1],
+  },
+  {
+    id: 'guests-4',
+    title: 'Lantern Hospitality',
+    note: 'Serve 4 evening guests at the cloud kitchen.',
+    beads: 6,
+    progress: (s) => [Math.min(4, Object.values(s.met).reduce((a, b) => a + b, 0)), 4],
+  },
+];
+
+// ---- Traveling Llama Caravan Stock ----
+
+export interface CaravanItem {
+  id: string;
+  kind: 'seed' | 'specialty' | 'style';
+  name: string;
+  note: string;
+  cost: number;
+  swatch: string;
+  itemId?: string;
+  qty?: number;
+  styleKey?: string;
+  where?: 'wardrobe' | 'kitchen';
+}
+
+export function caravanStock(day: number): CaravanItem[] {
+  const seedPool: { itemId: string; note: string; cost: number; swatch: string }[] = [
+    { itemId: 'queqorani', note: 'Rare crooked purple highland seed tubers (×2).', cost: 4, swatch: '#4a3d8f' },
+    { itemId: 'qachun-waqachi', note: 'Knobby sweet-chestnut heritage tubers (×2).', cost: 4, swatch: '#782644' },
+    { itemId: 'choclo', note: 'Giant golden Andean corn seed ears (×2).', cost: 3, swatch: '#e8c448' },
+    { itemId: 'maiz-morado', note: 'Deep violet highland corn for chicha (×2).', cost: 3, swatch: '#591e52' },
+    { itemId: 'oca', note: 'Bright coral oca tubers ready to plant or sun-dry (×2).', cost: 3, swatch: '#e06a4e' },
+    { itemId: 'mashua', note: 'Peppery-vanilla mountain nasturtium tubers (×2).', cost: 3, swatch: '#c2923c' },
+  ];
+  const specPool: { itemId: string; note: string; cost: number; swatch: string }[] = [
+    { itemId: 'oca-dulce', note: 'Sun-cured honeyed oca straight from the valley flats (×2).', cost: 4, swatch: '#d97a26' },
+    { itemId: 'chuno', note: 'Frost-cured mountain chuño for velvet soup (×2).', cost: 4, swatch: '#bfb6a2' },
+    { itemId: 'lucuma', note: 'Butterscotch-sweet orchard lúcuma (×2).', cost: 4, swatch: '#e5a332' },
+    { itemId: 'sal-rosada', note: 'Sparkling blush mineral salt pouch (×2).', cost: 4, swatch: '#f2b8b0' },
+  ];
+  const s1 = seedPool[(day - 1) % seedPool.length]!;
+  const s2 = seedPool[(day + 2) % seedPool.length]!;
+  const sp = specPool[day % specPool.length]!;
+
+  return [
+    { id: `seed-${s1.itemId}`, kind: 'seed', name: `${nameOf(s1.itemId)} Pouch`, note: s1.note, cost: s1.cost, swatch: s1.swatch, itemId: s1.itemId, qty: 2 },
+    { id: `seed-${s2.itemId}`, kind: 'seed', name: `${nameOf(s2.itemId)} Pouch`, note: s2.note, cost: s2.cost, swatch: s2.swatch, itemId: s2.itemId, qty: 2 },
+    { id: `spec-${sp.itemId}`, kind: 'specialty', name: `${nameOf(sp.itemId)} Pack`, note: sp.note, cost: sp.cost, swatch: sp.swatch, itemId: sp.itemId, qty: 2 },
+    {
+      id: 'style-caravan-hat',
+      kind: 'style',
+      name: 'Chasqui Sun-Crown',
+      note: 'Woven golden reed sun hat with caravan tassels (Wardrobe).',
+      cost: 6,
+      swatch: '#e6a82e',
+      styleKey: 'cook:hat:caravan-hat',
+      where: 'wardrobe',
+    },
+    {
+      id: 'style-caravan-outfit',
+      kind: 'style',
+      name: 'Caravan Saffron Pollera',
+      note: 'Spiced coral & sky-turquoise traveling silk attire (Wardrobe).',
+      cost: 7,
+      swatch: '#df6b35',
+      styleKey: 'cook:outfit:caravan',
+      where: 'wardrobe',
+    },
+    {
+      id: 'style-festival-weave',
+      kind: 'style',
+      name: 'Lantern Festival Weave',
+      note: 'Vibrant ruby & saffron loomwork for your kitchen & benches (Decor).',
+      cost: 6,
+      swatch: '#e0425f',
+      styleKey: 'decor:textile:festival',
+      where: 'kitchen',
+    },
+  ];
+}
+
+// ---- Daytime Neighbors, Favors & Reply Postcards ----
+
+export const LOST_ITEMS: { id: string; name: string; color: number }[] = [
+  { id: 'shuttle', name: 'Woven Loom Shuttle', color: 0xd93860 },
+  { id: 'flute', name: 'Cedar Trail Flute', color: 0xe2a83b },
+  { id: 'charm', name: 'Turquoise Ridge Charm', color: 0x26b5a8 },
+  { id: 'bell', name: 'Brass Caravan Bell', color: 0xe8b942 },
+];
+
+export function daytimeBanter(guestId: string, season: SeasonId, day: number): string {
+  const bySeason: Record<SeasonId, string[]> = {
+    bloom: [
+      'The cantuta petals keep landing in my hair! I climbed up early just to see the terraces in bloom.',
+      'Everything smells like warm earth and mountain mint today. What a spot for a kitchen.',
+    ],
+    harvest: [
+      'Golden Harvest already — the ridge looks like someone brushed honey across the stones.',
+      'I swear the potatoes grow bolder whenever the autumn leaves start drifting past.',
+    ],
+    mist: [
+      'Good thing I packed my woven umbrella! Soft rain makes the terraces look painted in emerald.',
+      'Misty Showers always make me crave something steaming straight from your clay oven.',
+    ],
+    frost: [
+      'Air’s crisp enough to ring like a bell! You can see peaks three valleys away in Starlight Frost.',
+      'My fingers are chilly, but standing by your terrace wall in the bright sun feels wonderful.',
+    ],
+  };
+  const personal: Record<string, string[]> = {
+    weaver: [
+      'I’m sketching the stripe of the terraces for my next loom warp — crimson soil, pale stone, green leaf.',
+      'The light up here before noon gives cochineal dye a glow you can’t find down in town.',
+    ],
+    hiker: [
+      'Checked the views from the ridge trail already! My boots practically steer themselves toward your terrace.',
+      'Best rest stop in the whole cordillera — and the alpacas didn’t even judge my map reading today.',
+    ],
+    muleteer: [
+      'Left the mules nibbling clover down by the Cloud-Gate archway. Figured I’d stretch my legs up here.',
+      'Word’s spreading along the salt road: finest potatoes above the cloud line.',
+    ],
+    tourist: [
+      'I took forty photos of the llamas before breakfast and not one of them blinked! This ridge is magic.',
+      'Wait, is that a real Inca rope bridge over there?! I’m telling everyone back home about this place.',
+    ],
+  };
+  const list = [...(personal[guestId] ?? []), ...bySeason[season]];
+  return list[(day + guestId.length) % list.length]!;
+}
+
+export function buildReplyLetter(
+  guestId: string,
+  guestName: string,
+  itemId: string,
+  itemName: string,
+  day: number,
+): { text: string; giftId: string; giftCount: number; beads: number } {
+  const gifts = ['camote', 'peruanita', 'olluco', 'oca', 'choclo', 'maiz-morado', 'mashua', 'muna', 'manzanilla'];
+  const giftId = gifts[(day + guestId.length * 3 + itemId.length) % gifts.length]!;
+  const openers: Record<string, string> = {
+    weaver: `Dearest friend of the ridge — your parcel with ${itemName} arrived smelling of mountain cedar! I dyed a fresh skein of yarn in its honor.`,
+    hiker: `Greetings from the high pass! Unpacking ${itemName} beside my camp stove made the whole trail feel ten miles shorter.`,
+    muleteer: `Much obliged for the ${itemName} — shared a bite by the road lantern and even the lead mule perked his ears up.`,
+    tourist: `OH! Getting real mountain mail with ${itemName} inside made my whole trip! I pressed the envelope ribbon right into my scrapbook.`,
+  };
+  const opener =
+    openers[guestId] ??
+    `A warm note carried back up the cloud steps: thank you kindly for sending ${itemName} down the ridge!`;
+  const text = `${opener} Please tuck this ${nameOf(giftId)} ×2 and 3 Sun Beads into your apron pocket until we meet again! — ${guestName}`;
+  return { text, giftId, giftCount: 2, beads: 3 };
+}
 
 /** Maps flavor tags of an Apacheta offering to a gentle dawn blessing. */
 export function offeringBlessing(tags: string[]): string {
@@ -218,3 +791,4 @@ export const dish = (id: string) => DISHES.find((d) => d.id === id);
 export const isTuber = (id: string) => TUBERS.some((t) => t.id === id);
 export const isGrowableTuber = (id: string) => TUBERS.some((t) => t.id === id && !t.processed);
 export const nameOf = (id: string) => tuber(id)?.name ?? herb(id)?.name ?? dish(id)?.name ?? id;
+

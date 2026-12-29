@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { clamp, fbm, noise2, rng, smooth } from '../core/math';
 import { at, blob, merge, paint, softBox } from './geo';
 import {
-  ALL_STAIRS, bedMask, BED_HALF, BEDS, CHANNEL_X, FLYING, FLY_DEPTH, FLY_SPACING, GATE, groundAt, halfWidth, KITCHEN, LEVELS, naturalHeight, type BedDef,
-  OBSTACLES, onDeck, pathDistance, sAt, SPRING, TOP_S, wildness, zAt, BOTTOM_S,
+  ALL_STAIRS, bedMask, BED_HALF, BEDS, BOXES, BRIDGE, CHANNEL_X, COURTYARD, FLYING, FLY_DEPTH, FLY_SPACING, GATE, groundAt, halfWidth, HOLLOW, inExpandedArea, KITCHEN, LEVELS, naturalHeight, type BedDef,
+  OBSTACLES, onDeck, pathDistance, SALT_PANS, sAt, SPRING, SUMMIT_STAIR, TOP_S, wildness, zAt, BOTTOM_S,
 } from './layout';
 import { noiseTex, surf } from './materials';
 
@@ -98,34 +98,45 @@ export class Terrain {
     this.buildBoulders();
   }
 
+  private bridgeChasm(x: number, z: number): number {
+    const fx = smooth(BRIDGE.x0 + 0.25, BRIDGE.x0 + 1.9, x) * (1 - smooth(BRIDGE.x1 - 0.4, BRIDGE.x1 + 1.2, x));
+    if (fx <= 0) return 0;
+    return fx * (1 - smooth(1.6, 4.2, Math.abs(z - BRIDGE.z)));
+  }
+
   private mask(x: number, z: number, wallAO: number): [number, number, number, number] {
     const path = 1 - smooth(0.75, 1.75, pathDistance(x, z));
     const soil = bedMask(x, z);
     const spring = ((x - SPRING.x) / (SPRING.rx + 0.7)) ** 2 + ((z - SPRING.z) / (SPRING.rz + 0.7)) ** 2;
-    const rock = Math.max(1 - smooth(0.85, 1.25, spring), wildness(x, z) * 0.35);
+    const rock = Math.max(1 - smooth(0.85, 1.25, spring), wildness(x, z) * 0.35, this.bridgeChasm(x, z) * 0.95);
     return [path * (1 - soil), soil, wallAO, rock];
   }
 
   private buildTops() {
     for (const L of LEVELS) {
-      const w = halfWidth(L.back) + 5;
-      const nx = Math.ceil((w * 2) / 0.45);
-      const nz = Math.ceil((L.front - L.back) / 0.42);
+      const w = halfWidth(L.front) + 5.8;
+      const backExt = L.back === TOP_S ? 5.2 : 0.72;
+      const nx = Math.ceil((w * 2) / 0.48);
+      const nz = Math.ceil((L.front - L.back + backExt) / 0.44);
       const pos: number[] = [];
       const mask: number[] = [];
       const idx: number[] = [];
       for (let j = 0; j <= nz; j++) {
-        const s = L.front - 0.12 + (L.back - L.front - 0.1) * (j / nz);
+        const s = L.front - 0.12 + (L.back - backExt - (L.front - 0.12)) * (j / nz);
         for (let i = 0; i <= nx; i++) {
           const x = -w + (i / nx) * w * 2;
           const z = zAt(s, x);
-          const wild = wildness(x, z);
+          let wild = wildness(x, z);
           const spr = ((x - SPRING.x) / SPRING.rx) ** 2 + ((z - SPRING.z) / SPRING.rz) ** 2;
+          const salt = ((x - SALT_PANS.x) / (SALT_PANS.rx + 0.4)) ** 2 + ((z - SALT_PANS.z) / (SALT_PANS.rz + 0.4)) ** 2;
+          if (L.h === KITCHEN.y && salt < 1.35) wild *= smooth(0.75, 1.35, salt);
           let y = L.h + (noise2(x * 0.9 + 50, z * 0.9 + 50, 7) - 0.5) * 0.05;
           if (L.h === KITCHEN.y && spr < 1.25) y -= SPRING.depth * (1 - smooth(0.45, 1.15, spr));
           if (wild > 0) y = y * (1 - wild) + naturalHeight(x, z) * wild;
+          const ch = this.bridgeChasm(x, z);
+          if (ch > 0) y -= ch * 6.5;
           pos.push(x, y, z);
-          const backAO = 0.5 + 0.5 * smooth(0, 1.1, s - L.back);
+          const backAO = L.back === TOP_S ? 0.95 : 0.5 + 0.5 * smooth(0, 1.1, s - L.back);
           mask.push(...this.mask(x, z, backAO));
         }
       }
@@ -146,7 +157,7 @@ export class Terrain {
   }
 
   private buildSlope() {
-    const n = 100;
+    const n = 128;
     const size = 190;
     const pos: number[] = [];
     const mask: number[] = [];
@@ -158,12 +169,15 @@ export class Terrain {
       const z = Math.sign(v) * Math.abs(v) ** 1.25 * size * 0.5 - 4;
       let y = naturalHeight(x, z);
       const wild = wildness(x, z);
-      if (wild < 1) y -= (1 - wild) * 3.4;
+      const sink = 1 - smooth(0.45, 0.92, wild);
+      if (sink > 0) y -= sink * 2.4;
       const s = sAt(x, z);
       if (Math.abs(x - GATE.x) < 2.6 && s > BOTTOM_S - 0.5 && z < GATE.zTop + GATE.len + 1) {
         const t = clamp((GATE.zTop + GATE.len - z) / GATE.len);
         y = Math.min(y, GATE.low + t * (GATE.high - GATE.low) - 0.5);
       }
+      const ch = this.bridgeChasm(x, z);
+      if (ch > 0) y = Math.min(y, BRIDGE.y - 0.4 - ch * 6.5);
       pos.push(x, Math.max(y, -34), z);
       const steep = Math.abs(naturalHeight(x + 1, z) - naturalHeight(x - 1, z)) + Math.abs(naturalHeight(x, z + 1) - naturalHeight(x, z - 1));
       const rock = clamp(smooth(1.1, 2.6, steep) + (fbm(x * 0.08 + 9, z * 0.08 + 9, 3, 77) - 0.5) * 0.9 + (s < TOP_S - 8 ? 0.35 : 0));
@@ -210,6 +224,9 @@ export class Terrain {
       const low = li ? LEVELS[li - 1]!.h : -1.9;
       const H = L.h - low;
       const W = halfWidth(L.front) + 3;
+      const inBridge = (cx: number, z: number) =>
+        (li === 3 && cx > BRIDGE.x0 + 0.1) ||
+        (cx > BRIDGE.x0 - 0.4 && cx < BRIDGE.x1 + 1.2 && Math.abs(z - BRIDGE.z) < 3.4);
       const stone = (x0: number, x1: number, y0: number, y1: number) => {
         const w = x1 - x0;
         const h = y1 - y0;
@@ -229,7 +246,7 @@ export class Terrain {
         const y = (y0 + y1) / 2;
         const z = zAt(L.front, cx);
         const inStair = ALL_STAIRS.some((st) => Math.abs(st.high - L.h) < 0.01 && Math.abs(cx - st.x) < st.w / 2 - 0.1);
-        if (inStair || wildness(cx, z - 0.4) >= 0.96) return;
+        if (inStair || inBridge(cx, z) || wildness(cx, z - 0.4) >= 0.96) return;
         const ang = Math.atan2(zAt(L.front, cx + 0.3) - zAt(L.front, cx - 0.3), 0.6);
         const lean = ((y - low) / H) * 0.2;
         put(cx, y, z + 0.02 - lean + (r() - 0.5) * 0.05, w * 1.07, h * 1.1, 0.5 + r() * 0.2, -ang);
@@ -247,7 +264,7 @@ export class Terrain {
         const inStair = ALL_STAIRS.some((st) => Math.abs(st.high - L.h) < 0.01 && Math.abs(cx - st.x) < st.w / 2 + 0.05);
         const fly = FLYING.some((f) => f.boundary === li && (cx - f.x0) * f.dir > (f.n - 2) * FLY_SPACING - 0.2 && (cx - f.x0) * f.dir < f.n * FLY_SPACING + 0.5);
         const chan = Math.abs(cx - CHANNEL_X) < 0.4 && li > 0 && li <= 3;
-        if (!inStair && !fly && !chan && wildness(cx, z - 0.4) < 0.8) {
+        if (!inStair && !fly && !chan && !inBridge(cx, z) && wildness(cx, z - 0.4) < 0.8) {
           const ang = Math.atan2(zAt(L.front, cx + 0.3) - zAt(L.front, cx - 0.3), 0.6);
           put(cx, L.h + 0.05, z - 0.18, w * 1.02, 0.2 + r() * 0.08, 0.62 + r() * 0.12, -ang, 0.08);
         }
@@ -256,8 +273,9 @@ export class Terrain {
       const pts: number[] = [];
       const id: number[] = [];
       const nx = 60;
+      const xMax = li === 3 ? Math.min(W, BRIDGE.x0 + 0.1) : W;
       for (let i = 0; i <= nx; i++) {
-        const xx = -W + (i / nx) * W * 2;
+        const xx = -W + (i / nx) * (W + xMax);
         const zz = zAt(L.front, xx) - 0.12;
         pts.push(xx, low - 0.3, zz, xx, L.h - 0.03, zz - 0.1);
         if (i < nx) id.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
@@ -312,8 +330,40 @@ export class Terrain {
           paint(g, new THREE.Color(0x988b78).lerp(new THREE.Color(0x767a7c), r()).multiplyScalar(0.66 + r() * 0.3), 0.15, k);
           list.push(g);
         }
+        BOXES.push({
+          x: st.x + side * (st.w / 2 + 0.17),
+          z: st.zTop + st.len / 2,
+          hw: 0.22,
+          hd: st.len / 2 + 0.04,
+          stair: true,
+        });
       }
-      if (st !== GATE) {
+      if (st === GATE) {
+        // Solid Inca stone causeway & cliff buttresses grounding the Cloud-Gate stairs into the mountainside.
+        const padTop = 0.35;
+        const padBot = 0.55;
+        const fullLen = st.len + padTop + padBot;
+        const g = new THREE.BoxGeometry(st.w + 0.86, 0.1, fullLen, 1, 1, 12);
+        at(g, st.x, 0, 0);
+        const p = g.attributes.position!;
+        for (let i = 0; i < p.count; i++) {
+          const u = p.getZ(i) / fullLen + 0.5;
+          const z = st.zTop - padTop + u * fullLen;
+          const t = clamp((z - st.zTop) / st.len);
+          const topY = st.low + (1 - t) * (st.high - st.low) - 0.08;
+          p.setZ(i, z);
+          p.setY(i, p.getY(i) > 0 ? topY : topY - 4.4);
+        }
+        g.computeVertexNormals();
+        list.push(paint(g, 0x70685e, 0.12, 3));
+        for (const pt of [0.24, 0.52, 0.78]) {
+          const py = st.low + (1 - pt) * (st.high - st.low);
+          const pz = st.zTop + pt * st.len;
+          const pier = softBox(st.w + 1.08, 6.2, 1.45, 0.14, 2, 0.12, Math.round(pt * 40));
+          at(pier, st.x, py - 3.65, pz);
+          list.push(paint(pier, 0x675f56, 0.16, Math.round(pt * 10)));
+        }
+      } else {
         const g = new THREE.BoxGeometry(st.w + 0.3, 0.1, st.len);
         at(g, st.x, 0, 0);
         const p = g.attributes.position!;
@@ -413,14 +463,26 @@ export class Terrain {
       list.push(paint(g, new THREE.Color(0x9a8d7b).lerp(new THREE.Color(0x74787b), r()).multiplyScalar(0.7 + r() * 0.35), 0.2, 5));
       if (solid) OBSTACLES.push({ x, z, r: s * 1.02 });
     };
+    const clearOfNewAreas = (x: number, z: number) =>
+      inExpandedArea(x, z) ||
+      Math.hypot(x - COURTYARD.x, z - COURTYARD.z) < COURTYARD.r + 1.4 ||
+      (x > BRIDGE.x0 - 3.2 && x < BRIDGE.x1 + 3.2 && Math.abs(z - BRIDGE.z) < 3.4) ||
+      Math.hypot(x - SALT_PANS.x, z - SALT_PANS.z) < SALT_PANS.rx + 1.8 ||
+      Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < 3.6 ||
+      (Math.abs(x - SUMMIT_STAIR.x) < 2.8 && z < SUMMIT_STAIR.zBot + 1.2 && z > SUMMIT_STAIR.zTop - 5.5);
+
     for (const L of LEVELS) for (const side of [-1, 1]) for (let k = 0; k < 6; k++) {
       const s = L.front + (L.back - L.front) * ((k + r() * 0.8) / 6);
       const x = side * (halfWidth(s) + 0.6 + r() * 2.2);
-      add(x, zAt(s, x), 0.4 + r() * 0.9);
+      const z = zAt(s, x);
+      if (clearOfNewAreas(x, z)) continue;
+      add(x, z, 0.4 + r() * 0.9);
     }
     for (let k = 0; k < 26; k++) {
       const a = (k / 26) * Math.PI * 2;
       if (Math.abs(a) < 0.35 || a > Math.PI * 2 - 0.35) continue;
+      // Leave a clean channel on the west side of the hot spring toward the salt terraces.
+      if (Math.abs(a - Math.PI) < 0.48) continue;
       const x = SPRING.x + Math.cos(a) * (SPRING.rx + 0.35 + r() * 0.25);
       const z = SPRING.z + Math.sin(a) * (SPRING.rz + 0.35 + r() * 0.25);
       add(x, z, 0.3 + r() * 0.34, 0.2, false);
@@ -428,7 +490,7 @@ export class Terrain {
     for (let k = 0; k < 90; k++) {
       const x = (r() - 0.5) * 90;
       const z = -48 + r() * 100;
-      if (wildness(x, z) < 1 || onDeck(x, z) || (Math.abs(x) < 3 && z > 20)) continue;
+      if (wildness(x, z) < 1 || onDeck(x, z) || (Math.abs(x) < 3 && z > 20) || clearOfNewAreas(x, z)) continue;
       add(x, z, 0.5 + r() * r() * 2.6, 0.35, false);
     }
     const mat = surf({ kind: 'stone', color: 0xffffff, vertexColors: true, moss: 0.72, scale: 0.3, bump: 1.5 });

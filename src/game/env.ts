@@ -23,7 +23,7 @@ export interface Env {
   accent: THREE.PointLight;
   time: number;
   night: number;
-  play(event: string, opts?: { gain?: number; pan?: number }): void;
+  play(event: string, opts?: { gain?: number; pan?: number; rate?: number }): void;
   refreshCrops(hidden?: string): void;
 }
 

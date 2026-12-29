@@ -18,8 +18,8 @@ export const SUN_RACK = (() => {
 })();
 
 export const FROST_STONE = (() => {
-  const x = -0.9;
-  const z = zAt(-25.8, x);
+  const x = 3.4;
+  const z = zAt(-25.0, x);
   return { x, z, y: LEVELS[7]!.h };
 })();
 

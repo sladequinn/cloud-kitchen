@@ -105,11 +105,12 @@ function gourdTexture(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   return [out[0]!, out[1]!];
 }
 
-const LANTERN_TINTS: Record<'classic' | 'amber' | 'starlight' | 'rose', { lamp: [number, number, number]; halo: [number, number, number]; gourd: number }> = {
+const LANTERN_TINTS: Record<'classic' | 'amber' | 'starlight' | 'rose' | 'camp', { lamp: [number, number, number]; halo: [number, number, number]; gourd: number }> = {
   classic: { lamp: [1.0, 0.5, 0.175], halo: [1.0, 0.46, 0.13], gourd: 0xffffff },
   amber: { lamp: [1.0, 0.64, 0.2], halo: [1.0, 0.62, 0.18], gourd: 0xffe49e },
   starlight: { lamp: [0.95, 0.86, 0.66], halo: [0.92, 0.84, 0.64], gourd: 0xfff5dc },
   rose: { lamp: [1.0, 0.42, 0.36], halo: [1.0, 0.38, 0.34], gourd: 0xffc6c8 },
+  camp: { lamp: [0.76, 0.96, 0.82], halo: [0.68, 0.94, 0.78], gourd: 0xd8f5e5 },
 };
 
 export class Lanterns {
@@ -128,7 +129,7 @@ export class Lanterns {
   private halo: THREE.ShaderMaterial;
   private dirty = true;
   private bakeIn = 0;
-  private style: 'classic' | 'amber' | 'starlight' | 'rose' = 'classic';
+  private style: 'classic' | 'amber' | 'starlight' | 'rose' | 'camp' = 'classic';
 
   constructor(kitchen: Kitchen) {
     this.place();
@@ -260,7 +261,7 @@ export class Lanterns {
     this.root.add(wood);
   }
 
-  setStyle(style: 'classic' | 'amber' | 'starlight' | 'rose') {
+  setStyle(style: 'classic' | 'amber' | 'starlight' | 'rose' | 'camp') {
     this.style = style;
     const t = LANTERN_TINTS[style];
     (this.halo.uniforms.uCol!.value as THREE.Vector3).set(t.halo[0], t.halo[1], t.halo[2]);

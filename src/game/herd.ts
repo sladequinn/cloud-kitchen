@@ -4,7 +4,7 @@ import { isGrowableTuber, isTuber, nameOf, TUBERS, tuber } from '../content';
 import { clamp, noise2, rng } from '../core/math';
 import type { WorldCtx } from '../types';
 import { flowerClump, leafMat } from '../world/plants';
-import { BED_HALF, BEDS, groundAt, KITCHEN, LEVELS, PLOTS, SPRING, SPRING_Y, zAt, type PlotPos } from '../world/layout';
+import { BED_HALF, BEDS, groundAt, KITCHEN, LEVELS, PLOTS, pushStairBoxes, SPRING, SPRING_Y, zAt, type PlotPos } from '../world/layout';
 import { skinMat, tuberGeo } from '../world/tubers';
 import type { Env } from './env';
 import { Nav, WALKERS, type Walker } from './nav';
@@ -408,7 +408,10 @@ export class Herd {
       if (b.role === 'wall') b.a.update(dt, { ...ctx, groundAt: () => b.home.y });
       else b.a.update(dt, ctx);
       if (b.body) {
-        if (b.role === 'roam') this.nav.nudge(q, b.body.r, b.body, dt);
+        if (b.role === 'roam') {
+          this.nav.nudge(q, b.body.r, b.body, dt);
+          pushStairBoxes(q, Math.min(b.body.r, 0.36));
+        }
         b.body.x = q.x;
         b.body.y = q.y;
         b.body.z = q.z;

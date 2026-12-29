@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { fbm, noise2, pick, rng, TAU } from '../core/math';
 import { at, beam, blob, Builder, merge, paint, softBox } from './geo';
-import { bedMask, CHANNEL_X, groundAt, halfWidth, KITCHEN, LEVELS, OBSTACLES, onDeck, pathDistance, sAt, SPRING, SPRING_Y, wildness, zAt } from './layout';
+import { bedMask, BRIDGE, CHANNEL_X, COURTYARD, groundAt, halfWidth, HOLLOW, KITCHEN, LEVELS, OBSTACLES, onDeck, pathDistance, SALT_PANS, sAt, SPRING, SPRING_Y, SUMMIT_STAIR, wildness, zAt } from './layout';
 import { noiseTex, surf, TEXTILE, TEXTILE_PALETTES, textileTexture } from './materials';
 import { flowerClump, grassTuft, leaf, plantGeo, quenua, stillLeaf } from './plants';
 
@@ -31,7 +31,14 @@ export class Scenery {
 
   private open(x: number, z: number): boolean {
     if (onDeck(x, z)) return false;
-    if (Math.abs(x - KITCHEN.x) < 5 && Math.abs(z - KITCHEN.z) < 3.6) return false;
+    if (x > KITCHEN.x - 5.2 && x < KITCHEN.x + 6.9 && Math.abs(z - KITCHEN.z) < 3.6) return false;
+    if (Math.hypot(x - COURTYARD.x, z - COURTYARD.z) < COURTYARD.r + 0.65) return false;
+    if (x > BRIDGE.x0 - 0.9 && x < BRIDGE.x1 + 0.9 && Math.abs(z - BRIDGE.z) < 2.8) return false;
+    const salt = ((x - SALT_PANS.x) / (SALT_PANS.rx + 0.6)) ** 2 + ((z - SALT_PANS.z) / (SALT_PANS.rz + 0.6)) ** 2;
+    if (salt <= 1) return false;
+    if (Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < 3.0) return false;
+    if (Math.hypot(x - 3.4, z - zAt(-25.0, 3.4)) < 1.2) return false;
+    if (Math.abs(x - SUMMIT_STAIR.x) < 1.9 && z <= SUMMIT_STAIR.zBot + 0.6 && z >= SUMMIT_STAIR.zTop - 4.0) return false;
     const q = ((x - SPRING.x) / (SPRING.rx + 0.5)) ** 2 + ((z - SPRING.z) / (SPRING.rz + 0.5)) ** 2;
     return q > 1 && bedMask(x, z) < 0.05;
   }
@@ -84,7 +91,7 @@ export class Scenery {
   private buildTrees() {
     const bark = surf({ kind: 'wood', color: 0xffffff, vertexColors: true, bump: 1.8, roughness: 0.8 });
     const spots: [number, number, number, number][] = [
-      [17.6, 1.6, 1.5, 3], [-22.6, 4.6, 1.35, 9], [-21.6, -3, 1.1, 14], [15.2, -8.8, 1.05, 21], [-26.4, 15, 1.2, 5], [25.4, 16.2, 1.25, 33], [-10.8, -25.6, 0.95, 17], [27.4, 23.4, 1.0, 41],
+      [15.8, -3.8, 1.4, 3], [-20.8, 5.3, 1.25, 9], [-18.4, -4.7, 1.1, 14], [15.2, -8.8, 1.05, 21], [-26.4, 15, 1.2, 5], [25.4, 16.2, 1.25, 33], [-10.8, -25.6, 0.95, 17], [27.4, 23.4, 1.0, 41],
     ];
     const wood: THREE.BufferGeometry[] = [];
     const leaves: THREE.BufferGeometry[] = [];
@@ -105,7 +112,7 @@ export class Scenery {
     // Cantuta bushes, the bell flower on every other Andean textile.
     const r = rng(55);
     const bushes: THREE.BufferGeometry[] = [];
-    for (const [bx, bs] of [[4.0, -4.9], [13.9, -4.6], [14.4, 4.2], [-9.6, -4.9], [-19.8, 0.6], [2.6, 25], [-3.4, 25.1], [-14.8, 16.2], [14.6, 10.4], [9.4, -21.4]] as const) {
+    for (const [bx, bs] of [[4.0, -4.9], [13.9, -4.6], [11.8, -5.1], [-9.6, -4.9], [-17.4, -3.8], [2.6, 25], [-3.4, 25.1], [-14.8, 16.2], [14.6, 10.4], [9.4, -21.4]] as const) {
       const bz = zAt(bs, bx);
       const by = groundAt(bx, bz);
       const parts: THREE.BufferGeometry[] = [];

@@ -1,6 +1,32 @@
 import './style.css';
-import { BLESSINGS, DECOR_CATALOG, DISHES, HERBS, isGrowableTuber, isTuber, nameOf, TUBERS, tuber, type Dish } from '../content';
-import { type DecorState, type GameState, pantry, type Quality, type Settings, type TouchMode } from '../game/state';
+import {
+  allUnlockables,
+  BLESSINGS,
+  COOK_CATALOG,
+  CRITTERS,
+  dailyStampsFor,
+  DECOR_CATALOG,
+  DISHES,
+  HERBS,
+  isCaravanDay,
+  isFestivalNight,
+  isGrowableTuber,
+  isStyleUnlocked,
+  isTuber,
+  LIFETIME_STAMPS,
+  nameOf,
+  seasonOf,
+  TUBERS,
+  tuber,
+  unlockHint,
+  type CaravanItem,
+  type CookCategory,
+  type Critter,
+  type DecorCategory,
+  type DecorOption,
+  type Dish,
+} from '../content';
+import { type CookLook, type DecorState, type GameState, pantry, type Quality, type Settings, type TouchMode } from '../game/state';
 import { PLOTS } from '../world/layout';
 import type * as THREE from 'three';
 import { TouchControls } from './touch';
@@ -65,6 +91,8 @@ export class UI {
   openJournal: () => void = () => {};
   openSettings: () => void = () => {};
   openDecorate: () => void = () => {};
+  openWardrobe: () => void = () => {};
+  onVoice: ((who: string, idx: number) => void) | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -92,12 +120,14 @@ export class UI {
     const a = Math.PI * (1 - Math.min(1, Math.max(0, t)));
     this.sunMark.setAttribute('cx', (33 + Math.cos(a) * 29).toFixed(1));
     this.sunMark.setAttribute('cy', (34 - Math.sin(a) * 29).toFixed(1));
-    const k = `${day}${label}${night}`;
+    const season = seasonOf(day);
+    const fest = isFestivalNight(day) && (hour >= 17.4 || phase !== 'day');
+    const sub = fest ? `${label} · Lantern Festival` : label;
+    const k = `${day}|${season.id}|${sub}|${night}`;
     if (k === this.dialKey) return;
     this.dialKey = k;
     this.sunMark.setAttribute('fill', night ? '#dfe4ff' : '#ffc34d');
-    this.dialText.replaceChildren(h('b', '', `Day ${day}`), h('span', '', label));
-    void phase;
+    this.dialText.replaceChildren(h('b', '', `Day ${day}`), h('span', '', `${season.name} · ${sub}`));
   }
   setBasket(s: GameState) {
     const k = `${JSON.stringify(s.basket)}|${s.water}`;
@@ -211,10 +241,16 @@ export class UI {
     const box = this.show(h('div', 'panel talk on', h('div', 'in', h('div', 'who', who), say, h('div', 'row', ...opts.map((o, i) => button(o.alt ? 'btn alt' : 'btn', o.label, o.act, i === 0 ? 'E' : undefined))))));
     const words = text.split(/(\s+)/);
     let i = 0;
+    let spoken = 0;
     const tick = () => {
       if (!box.isConnected) return;
-      say.textContent += words[i++] ?? '';
-      if (i < words.length) setTimeout(tick, 24);
+      const tok = words[i++] ?? '';
+      say.textContent += tok;
+      if (tok.trim().length > 0) {
+        if (spoken % 2 === 0) this.onVoice?.(who, spoken);
+        spoken++;
+      }
+      if (i < words.length) setTimeout(tick, 28);
     };
     tick();
     const finishLine = () => {
@@ -241,16 +277,20 @@ export class UI {
     return b;
   }
 
-  seeds(s: GameState, level: number, pickFn: (id: string) => void, cancel: () => void) {
+  seeds(s: GameState, level: number, pickFn: (id: string) => void, cancel: () => void, greenhouse = false) {
     const list = pantry(s).filter(([id]) => isGrowableTuber(id));
     const fits = (id: string) => {
+      if (greenhouse) return true;
       const t = tuber(id)!;
       return level >= t.home[0] && level <= t.home[1];
     };
     const first = list.find(([id]) => fits(id)) ?? list[0];
+    const note = greenhouse
+      ? 'This is the Sun-Warmed Stone Hollow — every crop yields an heirloom harvest and grows faster here.'
+      : `This is ${levelNames[level]}. A teal dot marks crops that yield an heirloom harvest here; the rest will still grow.`;
     this.show(
       h('div', 'panel sheet on', h('div', 'in',
-        h('div', 'top', h('h2', '', 'Plant a seed crop'), h('div', 'note', `This is ${levelNames[level]}. A teal dot marks crops that yield an heirloom harvest here; the rest will still grow.`)),
+        h('div', 'top', h('h2', '', 'Plant a seed crop'), h('div', 'note', note)),
         h('div', 'items', ...list.map(([id, n]) => this.itemButton(id, n, first?.[0] === id, fits(id), () => pickFn(id)))),
         h('div', 'foot', button('btn alt', 'Not now', cancel, 'Esc'), first ? button('btn', `Plant ${nameOf(first[0])}`, () => pickFn(first[0]), 'E') : null))),
     );
@@ -268,17 +308,84 @@ export class UI {
     this.onKeyAct = () => (first ? pickFn(first[0]) : cancel());
   }
 
-  decorate(current: DecorState, onChange: (next: DecorState) => void, done: () => void) {
-    const sections: { key: keyof DecorState; label: string }[] = [
-      { key: 'textile', label: 'Kitchen & Bench Textiles' },
-      { key: 'lantern', label: 'Lantern Glow' },
-      { key: 'garland', label: 'Eaves Garland' },
-      { key: 'sign', label: 'Kitchen Sign' },
-    ];
+  private styleOption(
+    opt: DecorOption,
+    active: boolean,
+    s: GameState,
+    onPick: () => void,
+    onLocked: (hint: string) => void,
+  ): HTMLElement {
+    const unlocked = isStyleUnlocked(opt.unlock, s);
+    const hint = !unlocked && opt.unlock ? unlockHint(opt.unlock, s) : '';
+    const b = button(`decor-btn${active ? ' sel' : ''}${unlocked ? '' : ' locked'}`, '', () => {
+      if (unlocked) onPick();
+      else onLocked(hint);
+    });
+    const sw = h('span', 'swatch');
+    sw.style.background = opt.swatch;
+    if (!unlocked) {
+      sw.append(html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 11V8.5a4.5 4.5 0 0 1 9 0V11m-10.5 0h12v8.5h-12V11Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`));
+    }
+    b.append(
+      sw,
+      h(
+        'span',
+        'decor-copy',
+        h('b', '', opt.name),
+        unlocked ? h('small', '', opt.note) : h('small', 'lock-hint', hint),
+      ),
+    );
+    return b;
+  }
+
+  wardrobe(
+    current: CookLook,
+    s: GameState,
+    opts: {
+      onChange: (next: CookLook) => void;
+      onTurn: () => void;
+      onLocked: (hint: string) => void;
+      onOpenDecor: () => void;
+      done: () => void;
+    },
+    tab: 'face' | 'hat' | 'attire' = 'attire',
+  ) {
+    const groupsByTab: Record<'face' | 'hat' | 'attire', { key: CookCategory; label: string }[]> = {
+      face: [
+        { key: 'skin', label: 'Skin Tone' },
+        { key: 'hair', label: 'Hairstyle' },
+        { key: 'hairColor', label: 'Hair Color' },
+      ],
+      hat: [{ key: 'hat', label: 'Headwear' }],
+      attire: [
+        { key: 'outfit', label: 'Pollera & Chaqueta' },
+        { key: 'shawl', label: 'Woven Lliclla Shawl' },
+        { key: 'apron', label: 'Kitchen Apron' },
+        { key: 'pin', label: 'Tupu Brooch Pin' },
+        { key: 'bundle', label: 'Harvest Bundle' },
+      ],
+    };
+    const unlockList = allUnlockables().filter((u) => u.where === 'wardrobe');
+    const unlockedCount = unlockList.filter((u) => isStyleUnlocked(u.unlock, s)).length;
+
+    const tabs = h(
+      'div',
+      'style-tabs',
+      ...(
+        [
+          ['attire', 'Attire'],
+          ['hat', 'Headwear'],
+          ['face', 'Face & Hair'],
+        ] as const
+      ).map(([id, label]) =>
+        button(`style-tab${tab === id ? ' sel' : ''}`, label, () => this.wardrobe(current, s, opts, id)),
+      ),
+    );
+
     const body = h(
       'div',
       'decor-groups',
-      ...sections.map(({ key, label }) =>
+      ...groupsByTab[tab].map(({ key, label }) =>
         h(
           'div',
           'decor-group',
@@ -286,32 +393,174 @@ export class UI {
           h(
             'div',
             'decor-grid',
-            ...DECOR_CATALOG[key].map((opt) => {
-              const active = current[key] === opt.id;
-              const b = button(`decor-btn${active ? ' sel' : ''}`, '', () => onChange({ ...current, [key]: opt.id } as DecorState));
-              const sw = h('span', 'swatch');
-              sw.style.background = opt.swatch;
-              b.append(sw, h('span', 'decor-copy', h('b', '', opt.name), h('small', '', opt.note)));
-              return b;
-            }),
+            ...COOK_CATALOG[key].map((opt) =>
+              this.styleOption(
+                opt,
+                current[key] === opt.id,
+                s,
+                () => opts.onChange({ ...current, [key]: opt.id } as CookLook),
+                opts.onLocked,
+              ),
+            ),
           ),
         ),
       ),
     );
-    const prevScroll = this.modal?.querySelector('.in')?.scrollTop ?? 0;
+
+    const sameTab = this.modal?.classList.contains('wardrobe-sheet') && this.modal.dataset.tab === tab;
+    const prevScroll = sameTab ? (this.modal?.querySelector('.in')?.scrollTop ?? 0) : 0;
+    const box = h(
+      'div',
+      'panel sheet wardrobe-sheet on',
+      h(
+        'div',
+        'style-bar',
+        h('div', 'style-title', h('h2', '', 'Cook’s Wardrobe'), h('span', 'unlock-pill', `${unlockedCount}/${unlockList.length} earned`)),
+        tabs,
+        h(
+          'div',
+          'style-actions',
+          button('btn alt compact', '↺ Turn', opts.onTurn),
+          button('btn alt compact', 'Kitchen Decor', opts.onOpenDecor),
+          button('btn compact', 'Done', opts.done, 'Esc'),
+        ),
+      ),
+      h('div', 'in', body),
+    );
+    box.dataset.tab = tab;
+    if (this.modal?.classList.contains('wardrobe-sheet')) box.style.animation = 'none';
+    this.show(box);
+    box.querySelector('.in')!.scrollTop = prevScroll;
+    this.onKeyAct = opts.done;
+  }
+
+  decorate(
+    current: DecorState,
+    s: GameState,
+    opts: {
+      onChange: (next: DecorState) => void;
+      onNameChange: (name: string) => void;
+      onLocked: (hint: string) => void;
+      onOpenWardrobe: () => void;
+      onTabChange?: (tab: 'atmosphere' | 'props') => void;
+      done: () => void;
+    },
+    tab: 'atmosphere' | 'props' = 'atmosphere',
+  ) {
+    const groupsByTab: Record<'atmosphere' | 'props', { key: DecorCategory; label: string }[]> = {
+      atmosphere: [
+        { key: 'sign', label: 'Kitchen Sign Board' },
+        { key: 'textile', label: 'Kitchen & Bench Textiles' },
+        { key: 'lantern', label: 'Lantern Glow' },
+      ],
+      props: [
+        { key: 'tabletop', label: 'Counter Centerpiece' },
+        { key: 'wall', label: 'Back Wall Craft' },
+        { key: 'garland', label: 'Eaves Garland' },
+        { key: 'cookware', label: 'Simmering Pot' },
+        { key: 'seating', label: 'Counter Stools' },
+      ],
+    };
+    const unlockList = allUnlockables().filter((u) => u.where === 'kitchen');
+    const unlockedCount = unlockList.filter((u) => isStyleUnlocked(u.unlock, s)).length;
+
+    const tabs = h(
+      'div',
+      'style-tabs',
+      ...(
+        [
+          ['atmosphere', 'Sign & Glow'],
+          ['props', 'Props & Craft'],
+        ] as const
+      ).map(([id, label]) =>
+        button(`style-tab${tab === id ? ' sel' : ''}`, label, () => {
+          opts.onTabChange?.(id);
+          this.decorate(current, s, opts, id);
+        }),
+      ),
+    );
+
+    const children: HTMLElement[] = [];
+    if (tab === 'atmosphere') {
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'sign-input on';
+      nameInput.maxLength = 24;
+      nameInput.placeholder = 'Small Potatoes';
+      nameInput.value = current.kitchenName;
+      nameInput.setAttribute('aria-label', 'Kitchen sign name');
+      nameInput.oninput = () => opts.onNameChange(nameInput.value);
+      nameInput.onkeydown = (e) => {
+        if (e.key === 'Escape') {
+          nameInput.blur();
+          return;
+        }
+        e.stopPropagation();
+      };
+      const resetName = button('btn alt compact', 'Reset', () => {
+        nameInput.value = '';
+        opts.onNameChange('');
+      });
+      children.push(
+        h(
+          'div',
+          'decor-group',
+          h('h3', '', 'Kitchen Sign Name'),
+          h('div', 'sign-name-row', nameInput, resetName),
+        ),
+      );
+    }
+
+    for (const { key, label } of groupsByTab[tab]) {
+      children.push(
+        h(
+          'div',
+          'decor-group',
+          h('h3', '', label),
+          h(
+            'div',
+            'decor-grid',
+            ...DECOR_CATALOG[key].map((opt) =>
+              this.styleOption(
+                opt,
+                current[key] === opt.id,
+                s,
+                () => opts.onChange({ ...current, [key]: opt.id } as DecorState),
+                opts.onLocked,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    const sameTab = this.modal?.classList.contains('decor-sheet') && this.modal.dataset.tab === tab;
+    const prevScroll = sameTab ? (this.modal?.querySelector('.in')?.scrollTop ?? 0) : 0;
     const box = h(
       'div',
       'panel sheet decor-sheet on',
-      h('div', 'in',
-        h('div', 'top', h('h2', '', 'Decorate the Kitchen'), h('div', 'note', 'Changes appear live across your kitchen, lanterns, and overlook bench.')),
-        body,
-        h('div', 'foot', button('btn', 'Done', done, 'Esc')),
+      h(
+        'div',
+        'style-bar',
+        h('div', 'style-title', h('h2', '', 'Decorate Kitchen'), h('span', 'unlock-pill', `${unlockedCount}/${unlockList.length} earned`)),
+        tabs,
+        h(
+          'div',
+          'style-actions',
+          button('btn alt compact', 'Wardrobe', opts.onOpenWardrobe),
+          button('btn compact', 'Done', opts.done, 'Esc'),
+        ),
       ),
+      h('div', 'in', h('div', 'decor-groups', ...children)),
     );
+    box.dataset.tab = tab;
     if (this.modal?.classList.contains('decor-sheet')) box.style.animation = 'none';
     this.show(box);
     box.querySelector('.in')!.scrollTop = prevScroll;
-    this.onKeyAct = done;
+    this.onKeyAct = () => {
+      if (document.activeElement?.tagName === 'INPUT') return;
+      opts.done();
+    };
   }
 
   cookSheet(s: GameState, chosen: string[], match: (parts: string[]) => { name: string; blurb: string; dish: Dish | null; tags: string[]; special?: boolean } | null, wants: { who: string; dishes: string[]; text: string } | null, on: { change: (parts: string[]) => void; go: () => void; cancel: () => void }) {
@@ -399,7 +648,16 @@ export class UI {
               : `Something grows on ${levelNames[t.home[0]]}.`;
             return entry(s.found.includes(t.id), pic(t.id), t.name, sub, `${t.note} ${t.taste}`, hidden);
           }),
-          ...HERBS.map((t) => entry(s.found.includes(t.id), pic(t.id), t.name, 'herb', t.note, 'A herb, by the kitchen.')),
+          ...HERBS.map((t) => {
+            const sub = t.forage ? 'mountain forage' : 'herb';
+            const hidden =
+              t.id === 'lucuma'
+                ? 'Cross the eastern rope bridge to the Sky-Spur orchard grove.'
+                : t.id === 'sal-rosada'
+                  ? 'Follow the hot spring runoff west to the mineral salt terraces.'
+                  : 'A herb, by the kitchen.';
+            return entry(s.found.includes(t.id), pic(t.id), t.name, sub, t.note, hidden);
+          }),
         ),
       );
     } else if (tab === 'Dishes') {
@@ -421,15 +679,40 @@ export class UI {
         const stations: HTMLElement[] = [];
         if (lv === 6) {
           stations.push(
+            h('span', `station-tag${s.crestDay >= s.day ? ' active' : ' ready'}`, s.crestDay >= s.day ? 'Intihuatana Crest: attuned' : 'Intihuatana Crest: ready to attune'),
             h('span', `station-tag${s.frostStone?.ready ? ' ready' : ''}`, s.frostStone?.ready ? 'Frost Stones: Chuño ready!' : s.frostStone ? 'Frost Stones: freezing overnight' : 'Summit Frost Stones'),
             h('span', `station-tag${s.offering ? ' active' : ''}`, s.offering ? `Apacheta: ${s.offering.name} offered` : 'Apacheta Cairn'),
           );
         }
+        if (lv === 5) {
+          stations.push(h('span', 'station-tag active', 'Sun-Warmed Stone Hollow: all-crop heirloom greenhouse'));
+        }
         if (lv === 3) {
           stations.push(
             h('span', `station-tag${s.sunRack?.ready ? ' ready' : ''}`, s.sunRack?.ready ? 'Sun Rack: Sun-Sweet Oca ready!' : s.sunRack ? 'Sun Rack: oca drying' : 'Sun-Drying Rack'),
+            h('span', `station-tag${s.saltDay < s.day ? ' ready' : ''}`, s.saltDay < s.day ? 'Salt Terraces: Sal Rosada ready!' : 'Salt Terraces: raked today'),
+            h('span', `station-tag${s.fireStoked ? ' active' : ''}`, s.fireStoked ? 'Starlight Courtyard: fire stoked' : 'Starlight Courtyard'),
+            h('span', `station-tag${s.groveDay < s.day ? ' ready' : ''}`, s.groveDay < s.day ? 'Sky-Spur Grove: Lúcuma ripe!' : 'Sky-Spur Grove: picked today'),
             h('span', 'station-tag', `Hot Spring · Gourd ${s.water}/5`),
           );
+        }
+        if (lv === 0) {
+          const unreadReplies = s.inbox.filter((m) => !m.read).length;
+          const mailReady = s.mailDay < s.day || unreadReplies > 0;
+          stations.push(
+            h(
+              'span',
+              `station-tag${mailReady ? ' ready' : ''}`,
+              unreadReplies > 0
+                ? `Cloud-Gate Postbox: ${unreadReplies} reply postcard${unreadReplies === 1 ? '' : 's'}!`
+                : s.mailDay < s.day
+                  ? 'Cloud-Gate Postbox: new mail!'
+                  : 'Cloud-Gate Postbox: send or read mail',
+            ),
+          );
+          if (isCaravanDay(s.day)) {
+            stations.push(h('span', 'station-tag ready', 'Traveling Llama Caravan: open today!'));
+          }
         }
         return h(
           'div',
@@ -467,7 +750,13 @@ export class UI {
           h('small', '', gifts ? `${bond} treats · ${gifts} wild gift${gifts === 1 ? '' : 's'}` : `${bond}/3 treats to next gift`),
         );
       });
-      const decorBtn = button('btn', 'Decorate Kitchen', () => {
+      const allUnlocks = allUnlockables();
+      const earnedUnlocks = allUnlocks.filter((u) => isStyleUnlocked(u.unlock, s)).length;
+      const wardrobeBtn = button('btn', 'Cook’s Wardrobe', () => {
+        this.close();
+        this.openWardrobe();
+      });
+      const decorBtn = button('btn alt', 'Decorate Kitchen', () => {
         this.close();
         this.openDecorate();
       });
@@ -475,7 +764,105 @@ export class UI {
         h('div', 'terrace-list', ...rows),
         h('div', 'terrace-foot',
           h('div', 'bond-section', h('h3', '', 'Animal Friends'), h('div', 'bond-grid', ...animals)),
-          h('div', 'decor-callout', h('h3', '', 'Kitchen Style'), h('p', '', 'Swap woven textiles, lantern glow, eaves garlands, and sign art anytime.'), decorBtn),
+          h(
+            'div',
+            'decor-callout',
+            h('h3', '', 'Wardrobe & Kitchen Style'),
+            h('p', '', `${earnedUnlocks} of ${allUnlocks.length} special guest & milestone styles unlocked. Change your outfit at the kitchen chest or restyle your sign and cookware anytime.`),
+            h('div', 'callout-actions', wardrobeBtn, decorBtn),
+          ),
+        ),
+      );
+    } else if (tab === 'Critters') {
+      const foundCount = CRITTERS.filter((c) => (s.critters[c.id]?.count ?? 0) > 0).length;
+      const critterSvg = (c: Critter) => {
+        const a = c.colorA;
+        const b = c.colorB;
+        let paths = '';
+        if (c.kind === 'butterfly' || c.kind === 'moth') {
+          paths = `<path d="M24 22 C15 10 4 12 7 24 C9 29 17 28 24 26 C31 28 39 29 41 24 C44 12 33 10 24 22 Z" fill="${a}"/><path d="M24 26 C16 28 11 36 16 39 C20 41 23 35 24 31 C25 35 28 41 32 39 C37 36 32 28 24 26 Z" fill="${b}"/><rect x="22.5" y="16" width="3" height="19" rx="1.5" fill="#2c1d16"/>`;
+        } else if (c.kind === 'dragonfly') {
+          paths = `<ellipse cx="14" cy="20" rx="10" ry="3.5" transform="rotate(-12 14 20)" fill="${b}" opacity="0.9"/><ellipse cx="34" cy="20" rx="10" ry="3.5" transform="rotate(12 34 20)" fill="${b}" opacity="0.9"/><ellipse cx="15" cy="26" rx="8" ry="2.8" transform="rotate(8 15 26)" fill="${b}" opacity="0.75"/><ellipse cx="33" cy="26" rx="8" ry="2.8" transform="rotate(-8 33 26)" fill="${b}" opacity="0.75"/><rect x="22.5" y="12" width="3" height="27" rx="1.5" fill="${a}"/><circle cx="24" cy="12" r="3.4" fill="${a}"/>`;
+        } else if (c.kind === 'hummingbird') {
+          paths = `<path d="M12 18 L24 22 L38 14 C35 24 29 29 24 28 L16 35 L19 26 Z" fill="${b}"/><circle cx="20" cy="22" r="5" fill="${a}"/><path d="M15 21 L5 19" stroke="#2c1d16" stroke-width="2.4" stroke-linecap="round"/>`;
+        } else if (c.kind === 'firefly') {
+          paths = `<circle cx="24" cy="29" r="10" fill="${b}" opacity="0.45"/><circle cx="24" cy="29" r="6.2" fill="${a}"/><ellipse cx="16" cy="21" rx="7" ry="3.2" transform="rotate(-24 16 21)" fill="${b}"/><ellipse cx="32" cy="21" rx="7" ry="3.2" transform="rotate(24 32 21)" fill="${b}"/><circle cx="24" cy="17" r="4" fill="#2c1d16"/>`;
+        } else {
+          paths = `<ellipse cx="24" cy="26" rx="10" ry="12" fill="${a}" stroke="${b}" stroke-width="2.4"/><line x1="24" y1="15" x2="24" y2="38" stroke="${b}" stroke-width="1.6"/><circle cx="24" cy="13" r="4.5" fill="#2c1d16"/>`;
+        }
+        return h('div', 'critter-badge', html(`<svg viewBox="0 0 48 48" aria-hidden="true">${paths}</svg>`));
+      };
+      const periodLabel = (p: Critter['period']) => (p === 'day' ? 'Daytime' : p === 'night' ? 'Nighttime' : 'Day & Night');
+      page.append(
+        h(
+          'div',
+          'journal-banner',
+          h('div', '', h('b', '', `Highland Critterpedia · ${foundCount} / ${CRITTERS.length}`), h('span', '', '  Each caught species lights up a sanctuary jar along the courtyard & kitchen wall.')),
+          h('div', 'bead-pill', h('i', '', '✦'), `${s.beads} Sun Beads`),
+        ),
+        h(
+          'div',
+          'grid',
+          ...CRITTERS.map((c) => {
+            const rec = s.critters[c.id];
+            const known = !!rec?.count;
+            const sub = known ? `${periodLabel(c.period)} · Caught ×${rec!.count} · Best ${rec!.bestCm.toFixed(1)} cm` : '';
+            const hidden = `Spotted during ${periodLabel(c.period).toLowerCase()} around: ${c.habitat}.`;
+            return entry(known, critterSvg(c), c.name, sub, `${c.note} (${c.habitat})`, hidden);
+          }),
+        ),
+      );
+    } else if (tab === 'Stamps') {
+      const today = dailyStampsFor(s.day);
+      const stampCard = (title: string, note: string, cur: number, target: number, beads: number, doneStamp: boolean) => {
+        const pct = Math.round(Math.min(1, cur / Math.max(1, target)) * 100);
+        const barFill = h('i');
+        barFill.style.width = `${pct}%`;
+        return h(
+          'div',
+          `stamp-card${doneStamp ? ' done' : ''}`,
+          doneStamp ? h('span', 'stamp-seal', 'Stamped') : null,
+          h('b', '', title),
+          h('p', '', note),
+          h(
+            'div',
+            'stamp-meta',
+            h('span', '', `${Math.min(cur, target)}/${target}`),
+            h('div', 'stamp-bar', barFill),
+            h('span', 'stamp-reward', `+${beads} ✦`),
+          ),
+        );
+      };
+      page.append(
+        h(
+          'div',
+          'journal-banner',
+          h('div', '', h('b', '', `Ridge Stamps · ${seasonOf(s.day).name}`), h('span', '', isCaravanDay(s.day) ? '  The Llama Caravan is camped at Cloud-Gate Waystation today!' : '  Spend Sun Beads when the Llama Caravan visits on odd days.')),
+          h('div', 'bead-pill', h('i', '', '✦'), `${s.beads} Sun Beads`),
+        ),
+        h(
+          'div',
+          'stamp-sec',
+          h('h3', '', `Today’s Stamps (Day ${s.day})`),
+          h(
+            'div',
+            'stamp-grid',
+            ...today.map((st) => stampCard(st.title, st.note, s.dailyProgress[st.id] ?? 0, st.target, st.beads, s.dailyDone.includes(st.id))),
+          ),
+        ),
+        h(
+          'div',
+          'stamp-sec',
+          h('h3', '', 'Lifetime Ridge Milestones'),
+          h(
+            'div',
+            'stamp-grid',
+            ...LIFETIME_STAMPS.map((st) => {
+              const [cur, max] = st.progress(s);
+              const claimed = s.stampsClaimed.includes(st.id);
+              return stampCard(st.title, st.note, cur, max, st.beads, claimed);
+            }),
+          ),
         ),
       );
     } else if (tab === 'Guests') {
@@ -486,9 +873,102 @@ export class UI {
     } else {
       page.append(h('div', 'grid', ...Object.entries(BLESSINGS).map(([id, b]) => entry(s.blessingsSeen.includes(id), dot('#e2b04c'), b.name, s.active.some((a) => a.replace('~', '') === id) ? 'with you today' : '', b.dawn, 'A kindness you have not been paid yet.'))));
     }
-    const box = h('div', 'veil on', h('div', 'panel book', h('header', '', h('h2', '', 'Journal'), ...['Potatoes', 'Dishes', 'Terraces', 'Guests', 'Blessings'].map((t) => button(`tab${t === tab ? ' sel' : ''}`, t, () => this.journal(s, guests, done, t))), button('btn alt', 'Close', done, 'J')), page));
+    const box = h('div', 'veil on', h('div', 'panel book', h('header', '', h('h2', '', 'Journal'), ...['Potatoes', 'Dishes', 'Critters', 'Stamps', 'Terraces', 'Guests', 'Blessings'].map((t) => button(`tab${t === tab ? ' sel' : ''}`, t, () => this.journal(s, guests, done, t))), button('btn alt', 'Close', done, 'J')), page));
     this.show(box);
     this.onKeyAct = done;
+  }
+
+  caravan(
+    s: GameState,
+    stock: CaravanItem[],
+    opts: { onBuy: (item: CaravanItem) => void; done: () => void },
+  ) {
+    const cards = stock.map((item) => {
+      const ownedStyle = !!item.styleKey && s.boughtStyles.includes(item.styleKey);
+      const soldToday = s.caravanBought.includes(item.id);
+      const disabled = ownedStyle || soldToday || s.beads < item.cost;
+      const sw = h('span', 'swatch');
+      sw.style.background = item.swatch;
+      const tag = item.kind === 'style' ? (item.where === 'wardrobe' ? 'Exclusive Wardrobe' : 'Exclusive Decor') : item.kind === 'seed' ? 'Rare Seed Pouch' : 'Valley Specialty';
+      const btnLabel = ownedStyle ? 'Owned' : soldToday ? 'Sold out' : s.beads < item.cost ? 'Need Beads' : 'Trade';
+      const b = button(disabled ? 'btn alt compact' : 'btn compact', btnLabel, () => !disabled && opts.onBuy(item));
+      b.disabled = disabled;
+      return h(
+        'div',
+        `caravan-card${ownedStyle || soldToday ? ' sold' : ''}`,
+        h('div', 'caravan-head', sw, h('div', '', h('b', '', item.name), h('small', '', tag))),
+        h('p', '', item.note),
+        h('div', 'caravan-foot', h('span', 'bead-cost', `✦ ${item.cost} Sun Beads`), b),
+      );
+    });
+    const box = h(
+      'div',
+      'panel sheet caravan-sheet on',
+      h(
+        'div',
+        'style-bar',
+        h('div', 'style-title', h('h2', '', 'Traveling Llama Caravan'), h('div', 'bead-pill', h('i', '', '✦'), `${s.beads} Sun Beads`)),
+        h('div', 'style-actions', button('btn compact', 'Done', opts.done, 'Esc')),
+      ),
+      h(
+        'div',
+        'in',
+        h('div', 'note', '“Bright blankets, rare mountain seeds, and festival cloth — traded gladly for Sun Beads earned from stamps, critters, and neighbor favors.”'),
+        h('div', 'caravan-grid', ...cards),
+      ),
+    );
+    if (this.modal?.classList.contains('caravan-sheet')) box.style.animation = 'none';
+    this.show(box);
+    this.onKeyAct = opts.done;
+  }
+
+  composeMail(
+    s: GameState,
+    recipients: { id: string; name: string; kind: string }[],
+    onSend: (toId: string, toName: string, itemId: string) => void,
+    cancel: () => void,
+    selectedTo?: string,
+    selectedItem?: string,
+  ) {
+    const stock = pantry(s);
+    const to = recipients.find((r) => r.id === selectedTo) ?? recipients[0];
+    const itemId = stock.some(([id]) => id === selectedItem) ? selectedItem : stock[0]?.[0];
+    const sendBtn = button('btn', to && itemId ? `Mail ${nameOf(itemId)} to ${to.name}` : 'Pick a gift', () => {
+      if (to && itemId) onSend(to.id, to.name, itemId);
+    }, 'E');
+    sendBtn.disabled = !to || !itemId;
+
+    const box = h(
+      'div',
+      'panel sheet on',
+      h(
+        'div',
+        'in',
+        h('div', 'top', h('h2', '', 'Send a Letter & Gift'), h('div', 'note', 'Tuck a harvest gift into a letter pouch. Your friend will send back a reply postcard & seeds by tomorrow morning!')),
+        h(
+          'div',
+          'mail-who-grid',
+          ...recipients.map((r) => {
+            const b = button(`mail-who-btn${to?.id === r.id ? ' sel' : ''}`, '', () => this.composeMail(s, recipients, onSend, cancel, r.id, itemId));
+            b.append(h('span', '', r.name), h('small', '', r.kind));
+            return b;
+          }),
+        ),
+        h(
+          'div',
+          'items',
+          ...(stock.length
+            ? stock.map(([id, n]) => this.itemButton(id, n, itemId === id, false, () => this.composeMail(s, recipients, onSend, cancel, to?.id, id)))
+            : [h('div', 'note', 'Your basket and larder are empty — harvest a tuber or herb first.')]),
+        ),
+        h('div', 'foot', button('btn alt', 'Cancel', cancel, 'Esc'), sendBtn),
+      ),
+    );
+    if (this.modal?.classList.contains('sheet')) box.style.animation = 'none';
+    this.show(box);
+    this.onKeyAct = () => {
+      if (to && itemId) onSend(to.id, to.name, itemId);
+    };
   }
 
   settings(v: Settings, on: { volume: (n: number) => void; quality: (q: Quality) => void; touch: (t: TouchMode) => void; done: () => void; reset: () => void }) {

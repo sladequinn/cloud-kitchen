@@ -238,7 +238,7 @@ export function plantGeo(style: PlantStyle, leafC: string, flowerC: string, seed
   return shade(m, H);
 }
 
-export const CROP_PLANTS = [...TUBERS.filter((t) => !t.processed), ...HERBS].map((c) => ({ id: c.id, style: c.plant, leaf: c.leaf, flower: c.flower }));
+export const CROP_PLANTS = [...TUBERS.filter((t) => !t.processed), ...HERBS.filter((h) => !h.forage)].map((c) => ({ id: c.id, style: c.plant, leaf: c.leaf, flower: c.flower }));
 
 /** A twisted queñua (Polylepis) with papery red bark, the tree that lives higher than any other. */
 export function quenua(seed: number): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {

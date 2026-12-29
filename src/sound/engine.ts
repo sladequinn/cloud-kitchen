@@ -132,18 +132,19 @@ export class Engine {
     if (!isSoundEvent(event)) return;
     const gain = clamp(finite(opts.gain, 1), 0, 2);
     const pan = clamp(finite(opts.pan, this.rng.bell() * 0.1), -1, 1);
+    const rate = opts.rate !== undefined && Number.isFinite(opts.rate) ? clamp(opts.rate, 0.5, 2.2) : undefined;
     if (gain === 0) return;
     const ready = this.pool.get(event);
     const take = ready?.shift() ?? this.lastTake.get(event);
     this.refill(event);
     if (take) {
-      this.sound(event, take, gain, pan);
+      this.sound(event, take, gain, pan, rate);
       return;
     }
     // First moments after start: play as soon as a take exists, unless that would feel late.
     const asked = this.ctx.currentTime;
     this.request({ kind: 'event', name: event }, (buffer) => {
-      if (this.ctx.currentTime - asked < 0.15) this.sound(event, buffer, gain, pan);
+      if (this.ctx.currentTime - asked < 0.15) this.sound(event, buffer, gain, pan, rate);
     });
   }
 
@@ -345,7 +346,7 @@ export class Engine {
     }
   }
 
-  private sound(event: SoundEvent, buffer: AudioBuffer, gain: number, pan: number): void {
+  private sound(event: SoundEvent, buffer: AudioBuffer, gain: number, pan: number, rate?: number): void {
     const { ctx, rng } = this;
     const { air, duck } = EVENTS[event];
     const now = ctx.currentTime;
@@ -353,7 +354,9 @@ export class Engine {
     const g = this.gain(gain, this.panner(pan, this.effects));
     if (air > 0) g.connect(this.gain(air, this.air));
     const src = this.start(buffer, g, now);
-    if (duck) {
+    if (rate !== undefined) {
+      src.playbackRate.value = rate;
+    } else if (duck) {
       const d = this.musicDuck.gain;
       d.cancelScheduledValues(now);
       d.setTargetAtTime(0.3, now, 0.12);

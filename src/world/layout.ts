@@ -95,6 +95,8 @@ export interface BedDef {
   x1: number;
   s: number;
   crop: string[];
+  /** Sheltered solar microclimate where every crop yields an heirloom harvest and grows faster. */
+  greenhouse?: boolean;
 }
 export const BEDS: BedDef[] = [
   { id: 'l0a', level: 0, x0: -12.5, x1: -4.6, s: 23, crop: ['camote'] },
@@ -108,9 +110,52 @@ export const BEDS: BedDef[] = [
   { id: 'l4b', level: 4, x0: 0.6, x1: 8.2, s: -8.8, crop: ['puma-maki'] },
   { id: 'l5a', level: 5, x0: -12, x1: -7.6, s: -14.6, crop: ['oca'] },
   { id: 'l5b', level: 5, x0: -0.4, x1: 7.6, s: -14.6, crop: ['qachun-waqachi', 'puma-maki'] },
+  { id: 'hollow', level: 5, x0: 9.8, x1: 12.8, s: -15.3, crop: ['camote', 'choclo', 'olluco', 'oca'], greenhouse: true },
   { id: 'l6a', level: 6, x0: -11, x1: -6.4, s: -20.1, crop: ['mashua'] },
   { id: 'l6b', level: 6, x0: 0.4, x1: 7, s: -20.1, crop: ['queqorani'] },
 ];
+
+/** ---- Six Expanded Ridge Areas ---- */
+export const COURTYARD = { x: KITCHEN.x + 9.4, z: KITCHEN.z + 0.5, y: KITCHEN.y, r: 3.1 };
+export const BRIDGE = { x0: 21.6, x1: 32.8, z: KITCHEN.z + 0.5, y: KITCHEN.y, hw: 1.05, sag: 0.52 };
+export const SKY_SPUR = { x: 37.6, z: KITCHEN.z + 0.5, y: KITCHEN.y, rx: 5.4, rz: 4.7 };
+export const SALT_PANS = { x: -20.8, z: zAt(-0.6, -20.8), y: KITCHEN.y, rx: 3.9, rz: 3.1 };
+export const WAYSTATION = { x: GATE.x, z: GATE.zTop + GATE.len + 2.6, y: GATE.low, hw: 4.1, hd: 3.0 };
+export const HOLLOW = { x: 11.3, z: zAt(-15.3, 11.3), y: LEVELS[5]!.h };
+export const SUMMIT_STAIR = (() => {
+  const x = 0.8;
+  const zBot = zAt(-29.2, x);
+  const zTop = zAt(-34.6, x);
+  return { x, w: 2.2, zBot, zTop, low: LEVELS[7]!.h, high: LEVELS[7]!.h + 3.0 };
+})();
+export const INTIHUATANA = { x: SUMMIT_STAIR.x, z: SUMMIT_STAIR.zTop - 3.3, y: SUMMIT_STAIR.high, rx: 4.3, rz: 3.5 };
+
+export const onBridge = (x: number, z: number) =>
+  x >= BRIDGE.x0 - 0.7 && x <= BRIDGE.x1 + 0.7 && Math.abs(z - BRIDGE.z) <= BRIDGE.hw;
+
+export const bridgeY = (x: number) => {
+  const t = clamp((x - BRIDGE.x0) / (BRIDGE.x1 - BRIDGE.x0));
+  return BRIDGE.y + 0.08 - Math.sin(t * Math.PI) * BRIDGE.sag;
+};
+
+export const onSkySpur = (x: number, z: number) =>
+  ((x - SKY_SPUR.x) / SKY_SPUR.rx) ** 2 + ((z - SKY_SPUR.z) / SKY_SPUR.rz) ** 2 <= 1;
+
+export const onSaltPans = (x: number, z: number) =>
+  ((x - SALT_PANS.x) / SALT_PANS.rx) ** 2 + ((z - SALT_PANS.z) / SALT_PANS.rz) ** 2 <= 1;
+
+export const onWaystation = (x: number, z: number) =>
+  Math.abs(x - WAYSTATION.x) <= WAYSTATION.hw && z >= GATE.zTop + GATE.len - 0.15 && z <= WAYSTATION.z + WAYSTATION.hd;
+
+export const onSummitStair = (x: number, z: number) =>
+  Math.abs(x - SUMMIT_STAIR.x) <= SUMMIT_STAIR.w / 2 && z <= SUMMIT_STAIR.zBot + 0.4 && z >= SUMMIT_STAIR.zTop - 0.4;
+
+export const onCrest = (x: number, z: number) =>
+  ((x - INTIHUATANA.x) / INTIHUATANA.rx) ** 2 + ((z - INTIHUATANA.z) / INTIHUATANA.rz) ** 2 <= 1;
+
+/** True if (x, z) lies in any walkable expanded area outside the core terrace mask. */
+export const inExpandedArea = (x: number, z: number) =>
+  onBridge(x, z) || onSkySpur(x, z) || onSaltPans(x, z) || onWaystation(x, z) || onSummitStair(x, z) || onCrest(x, z);
 export const BED_HALF = 1.12;
 export const PLOT_STEP = 1.12;
 
@@ -165,12 +210,21 @@ const springBowl = (x: number, z: number) => {
 };
 
 export function groundAt(x: number, z: number): number {
+  if (onBridge(x, z)) return bridgeY(x);
+  if (onSkySpur(x, z)) return SKY_SPUR.y;
+  if (onSummitStair(x, z)) {
+    const t = clamp((SUMMIT_STAIR.zBot - z) / (SUMMIT_STAIR.zBot - SUMMIT_STAIR.zTop));
+    return Math.min(SUMMIT_STAIR.high, SUMMIT_STAIR.low + t * (SUMMIT_STAIR.high - SUMMIT_STAIR.low) + 0.08);
+  }
+  if (onCrest(x, z)) return INTIHUATANA.y;
+  if (onSaltPans(x, z)) return SALT_PANS.y;
   for (const st of ALL_STAIRS) {
-    if (Math.abs(x - st.x) < st.w / 2 && z > st.zTop - 0.05 && z < st.zTop + st.len) {
-      const t = (st.zTop + st.len - z) / st.len;
+    if (Math.abs(x - st.x) < st.w / 2 && z > st.zTop - 0.05 && z <= st.zTop + st.len + 0.05) {
+      const t = clamp((st.zTop + st.len - z) / st.len);
       return Math.min(st.high, st.low + t * (st.high - st.low) + st.rise * 0.45);
     }
   }
+  if (onWaystation(x, z)) return WAYSTATION.y;
   const s = sAt(x, z);
   for (const f of FLYING) {
     const run = (x - f.x0) * f.dir;
@@ -222,9 +276,10 @@ export const PATH: { x: number; z: number }[] = (() => {
   return p;
 })();
 const SPURS: { x: number; z: number }[][] = [
-  [{ x: -0.6, z: zAt(6.6, -0.6) }, { x: 2.4, z: zAt(4.6, 2.4) }, { x: 5.4, z: KITCHEN.z + 3.9 }, { x: KITCHEN.x + 4.6, z: KITCHEN.z + 4 }],
+  [{ x: -0.6, z: zAt(6.6, -0.6) }, { x: 2.4, z: zAt(4.6, 2.4) }, { x: 5.4, z: KITCHEN.z + 3.9 }, { x: KITCHEN.x + 5.6, z: KITCHEN.z + 3.4 }, { x: COURTYARD.x, z: COURTYARD.z }, { x: BRIDGE.x0 + 0.2, z: BRIDGE.z }],
   [{ x: 2.4, z: zAt(4.6, 2.4) }, { x: 0.4, z: zAt(0.6, 0.4) }, { x: -4.2, z: zAt(-1.6, -4.2) }],
-  [{ x: 0.4, z: zAt(0.6, 0.4) }, { x: -6, z: zAt(1.2, -6) }, { x: SPRING.x + SPRING.rx + 0.8, z: SPRING.z }],
+  [{ x: 0.4, z: zAt(0.6, 0.4) }, { x: -6, z: zAt(1.2, -6) }, { x: SPRING.x + SPRING.rx + 0.8, z: SPRING.z }, { x: SPRING.x - 1.2, z: SPRING.z + SPRING.rz + 0.6 }, { x: SALT_PANS.x + 2.8, z: SALT_PANS.z + 1.0 }],
+  [{ x: 0, z: zAt(-27, 0) }, { x: SUMMIT_STAIR.x, z: SUMMIT_STAIR.zBot }],
 ];
 
 const segDist = (x: number, z: number, a: { x: number; z: number }, b: { x: number; z: number }) => {
@@ -254,8 +309,24 @@ export interface Box {
   z: number;
   hw: number;
   hd: number;
+  stair?: boolean;
 }
 export const BOXES: Box[] = [];
+
+/** Zero-GC collision push keeping walking actors out of stair cheek-wall railings. */
+export function pushStairBoxes(p: { x: number; z: number }, r: number) {
+  for (const b of BOXES) {
+    if (!b.stair) continue;
+    const dx = p.x - b.x;
+    const dz = p.z - b.z;
+    const ox = b.hw + r - Math.abs(dx);
+    const oz = b.hd + r - Math.abs(dz);
+    if (ox > 0 && oz > 0) {
+      if (ox < oz) p.x += (dx >= 0 ? 1 : -1) * ox;
+      else p.z += (dz >= 0 ? 1 : -1) * oz;
+    }
+  }
+}
 
 /** Kitchen fittings in local coordinates (origin on the deck centre, +Z toward the guests). */
 export const K = {
@@ -272,5 +343,6 @@ export const K = {
   oven: { x: -2.55, z: -1.75 },
   bed: { x: 5.6, z: -0.6 },
   larder: { x: 3.15, z: -1.7 },
+  wardrobe: { x: 5.55, z: 1.45 },
 } as const;
 export const kitchenPoint = (x: number, z: number) => ({ x: KITCHEN.x + x, z: KITCHEN.z + z });

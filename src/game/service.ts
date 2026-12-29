@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { BLESSINGS, dish, DISHES, isTuber, nameOf } from '../content';
 import { createGuest, GUESTS, type Guest, type GuestDef, type GuestId } from '../cast';
 import type { WorldCtx } from '../types';
-import { K, KITCHEN, route, STAIRS } from '../world/layout';
+import { K, KITCHEN, pushStairBoxes, route, STAIRS } from '../world/layout';
+import { attachUmbrella, type EmoteKind } from '../world/living';
 import { dishModel, recipeFrom } from './dishes';
 import type { Env } from './env';
 import { WALKERS, type Nav, type Walker } from './nav';
@@ -63,11 +64,20 @@ export class Service {
   private queue: string[] = [];
   private wait = 0;
   private opened = false;
+  private raining = false;
   onServed?: () => void;
   onArrive?: (at: THREE.Vector3) => void;
+  onEmote?: (at: THREE.Vector3, kind: EmoteKind) => void;
   nav: Nav | null = null;
   ground: (x: number, z: number) => number = () => 0;
   busy: () => boolean = () => false;
+
+  setRain(on: boolean) {
+    this.raining = on;
+    for (const v of this.visits) {
+      if (v.def.kind === 'traveler') attachUmbrella(v.g.root, on, v.def.id.length * 13 + v.nth);
+    }
+  }
 
   constructor(private env: Env, private warm: (o: THREE.Object3D) => void) {}
 
@@ -121,6 +131,7 @@ export class Service {
     const start = { x: st.x + (Math.random() - 0.5) * 0.8, z: st.zTop + st.len + (slow ? 1.1 : 1.6) };
     g.root.position.set(start.x, this.ground(start.x, start.z), start.z);
     g.root.rotation.y = Math.PI;
+    if (def.kind === 'traveler') attachUmbrella(g.root, this.raining, def.id.length * 13 + nth);
     this.root.add(g.root);
     const line = def.orderLines[(nth - 1) % def.orderLines.length]!;
     const v: Visit = { g, def, nth, spot, phase: 'coming', order: this.chooseOrder(def, nth, line), line, plate: null, body: { x: start.x, y: 0, z: start.z, r: Math.min(def.radius, 1.3) * 0.7 } };
@@ -190,6 +201,7 @@ export class Service {
   greet(v: Visit) {
     const ui = this.env.ui;
     this.face(v);
+    this.onEmote?.(v.g.root.position, v.phase === 'ordered' ? 'idea' : 'music');
     const close = () => {
       ui.close();
       this.env.rig.to(null, 1.4);
@@ -257,6 +269,7 @@ export class Service {
     await v.g.eat();
     if (!this.visits.includes(v)) return;
     void v.g.react(exact || (liked && heirloom) ? 'delighted' : liked || heirloom ? 'happy' : 'surprised');
+    this.onEmote?.(v.g.root.position, exact || liked || heirloom ? 'heart' : 'sparkle');
     s.met[v.def.id] = v.nth;
     s.lastSeen[v.def.id] = s.day;
     s.servedTonight.push(v.def.id);
@@ -344,6 +357,9 @@ export class Service {
     if (this.thanks.length && !this.env.ui.modal && !this.busy()) this.thanks.shift()!();
     for (const v of this.visits) {
       v.g.update(dt, ctx);
+      if (v.phase === 'coming' || v.phase === 'leaving') {
+        pushStairBoxes(v.g.root.position, Math.min(v.body.r, 0.36));
+      }
       v.body.x = v.g.root.position.x;
       v.body.y = v.g.root.position.y;
       v.body.z = v.g.root.position.z;

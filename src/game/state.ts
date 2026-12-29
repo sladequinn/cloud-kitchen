@@ -29,11 +29,57 @@ export interface Carry {
   heirloom?: boolean;
   special?: boolean;
 }
+export interface CookLook {
+  hat: 'montera' | 'chullo' | 'sombrero' | 'headband' | 'retro-cap' | 'caravan-hat' | 'none';
+  hair: 'braids' | 'plait' | 'bun' | 'waves';
+  hairColor: 'raven' | 'espresso' | 'chestnut' | 'auburn' | 'silver';
+  skin: 'bronze' | 'ochre' | 'mahogany' | 'terracotta' | 'rose';
+  outfit: 'cochineal' | 'terracotta' | 'moss' | 'indigo' | 'plum' | 'sunset' | 'caravan';
+  shawl: 'cochineal' | 'marigold' | 'turquoise' | 'indigo' | 'weaver-gold';
+  apron: 'linen' | 'embroidered' | 'neon' | 'none';
+  pin: 'silver' | 'gold' | 'turquoise';
+  bundle: 'aguayo' | 'basket' | 'pack';
+}
 export interface DecorState {
-  textile: 'cochineal' | 'indigo' | 'marigold' | 'turquoise';
-  lantern: 'classic' | 'amber' | 'starlight' | 'rose';
-  garland: 'simple' | 'harvest' | 'festive';
+  kitchenName: string;
+  textile: 'cochineal' | 'indigo' | 'marigold' | 'turquoise' | 'weaver-gold' | 'festival';
+  lantern: 'classic' | 'amber' | 'starlight' | 'rose' | 'camp';
+  garland: 'simple' | 'harvest' | 'festive' | 'chimes';
   sign: 'wood' | 'flowers' | 'starlit';
+  tabletop: 'cantuta' | 'candles' | 'spices' | 'feast';
+  wall: 'crocks' | 'herbs' | 'tapestry';
+  cookware: 'clay' | 'terracotta' | 'copper';
+  seating: 'woven' | 'cedar' | 'plush';
+}
+export interface NeighborFavor {
+  day: number;
+  guestId: string;
+  guestName?: string;
+  kind: 'item' | 'lost';
+  wantItem?: string;
+  lostId?: string;
+  lostName?: string;
+  lostColor?: number;
+  lostPos?: [number, number];
+  accepted?: boolean;
+  found?: boolean;
+  done: boolean;
+}
+export interface OutboxLetter {
+  guestId: string;
+  guestName: string;
+  itemId: string;
+  itemName: string;
+}
+export interface InboxLetter {
+  id: string;
+  fromId: string;
+  fromName: string;
+  text: string;
+  giftId: string;
+  giftCount: number;
+  beads: number;
+  read: boolean;
 }
 export interface GameState {
   v: 3;
@@ -81,13 +127,73 @@ export interface GameState {
   bonds: Record<string, number>;
   /** Cozy kitchen & terrace decorations. */
   decor: DecorState;
+  /** Player cook wardrobe and appearance. */
+  look: CookLook;
+  /** Unlock IDs already announced via toast so celebrations fire once. */
+  unlockedSeen: string[];
+  /** Day last raked pink salt at the mineral terraces. */
+  saltDay: number;
+  /** Day last harvested lúcuma at the Sky-Spur grove. */
+  groveDay: number;
+  /** Day last checked the Cloud-Gate traveler's postbox. */
+  mailDay: number;
+  /** Day last attuned to the Intihuatana summit sun-stone. */
+  crestDay: number;
+  /** Whether the east courtyard firepit has been stoked today. */
+  fireStoked: boolean;
+  /** Sun Beads earned from Ridge Stamps, critters, favors, and replies. */
+  beads: number;
+  /** Critterpedia discoveries: species id -> count caught & largest cm. */
+  critters: Record<string, { count: number; bestCm: number }>;
+  /** Lifetime stamp IDs already rewarded. */
+  stampsClaimed: string[];
+  /** Today's daily stamp progress counters (reset at dawn). */
+  dailyProgress: Record<string, number>;
+  /** Today's completed daily stamp IDs (reset at dawn). */
+  dailyDone: string[];
+  /** Style keys unlocked from the Traveling Llama Caravan. */
+  boughtStyles: string[];
+  /** Caravan stock item IDs already purchased today (reset at dawn). */
+  caravanBought: string[];
+  /** Active daytime neighbor errand / favor for today. */
+  favor: NeighborFavor | null;
+  /** Total daytime neighbor favors completed. */
+  favorsDone: number;
+  /** Total letters mailed from the Cloud-Gate postbox. */
+  lettersSent: number;
+  /** Letters mailed today awaiting next-dawn replies. */
+  outbox: OutboxLetter[];
+  /** Reply postcards waiting in the Cloud-Gate postbox. */
+  inbox: InboxLetter[];
   pos: [number, number];
 }
 
 const KEY = 'small-potatoes-save';
 const SET = 'small-potatoes-settings';
 
-export const defaultDecor = (): DecorState => ({ textile: 'cochineal', lantern: 'classic', garland: 'simple', sign: 'wood' });
+export const defaultDecor = (): DecorState => ({
+  kitchenName: '',
+  textile: 'cochineal',
+  lantern: 'classic',
+  garland: 'simple',
+  sign: 'wood',
+  tabletop: 'cantuta',
+  wall: 'crocks',
+  cookware: 'clay',
+  seating: 'woven',
+});
+
+export const defaultLook = (): CookLook => ({
+  hat: 'montera',
+  hair: 'braids',
+  hairColor: 'raven',
+  skin: 'bronze',
+  outfit: 'cochineal',
+  shawl: 'cochineal',
+  apron: 'linen',
+  pin: 'silver',
+  bundle: 'aguayo',
+});
 
 export function fresh(): GameState {
   const plots: Record<string, PlotState> = {};
@@ -100,7 +206,10 @@ export function fresh(): GameState {
   return {
     v: 3, day: 1, hour: 7.6, phase: 'day', plots, basket: {}, larder: { amarilla: 4, huayro: 2, 'puma-maki': 1, muna: 2, huacatay: 1 }, found: ['muna', 'huacatay'], dishes: [], met: {}, lastSeen: {}, blessingsSeen: [], active: [], pending: [], rich: 0,
     servedTonight: [], cast: [], carrying: null, hints: [], weeds: ['l0a', 'l2a', 'l4b'], finds: [], scouted: '', chores: {},
-    water: 0, heirloom: {}, sunRack: null, frostStone: null, offering: null, bonds: {}, decor: defaultDecor(),
+    water: 0, heirloom: {}, sunRack: null, frostStone: null, offering: null, bonds: {}, decor: defaultDecor(), look: defaultLook(), unlockedSeen: [],
+    saltDay: 0, groveDay: 0, mailDay: 0, crestDay: 0, fireStoked: false,
+    beads: 6, critters: {}, stampsClaimed: [], dailyProgress: {}, dailyDone: [], boughtStyles: [], caravanBought: [],
+    favor: null, favorsDone: 0, lettersSent: 0, outbox: [], inbox: [],
     pos: [1.6, 24.6],
   };
 }
@@ -117,6 +226,20 @@ export function load(): GameState | null {
       heirloom: { ...base.heirloom, ...(s.heirloom ?? {}) },
       bonds: { ...base.bonds, ...(s.bonds ?? {}) },
       decor: { ...base.decor, ...(s.decor ?? {}) },
+      look: { ...base.look, ...(s.look ?? {}) },
+      unlockedSeen: Array.isArray(s.unlockedSeen) ? s.unlockedSeen : [],
+      beads: typeof s.beads === 'number' ? s.beads : base.beads,
+      critters: s.critters && typeof s.critters === 'object' ? s.critters : {},
+      stampsClaimed: Array.isArray(s.stampsClaimed) ? s.stampsClaimed : [],
+      dailyProgress: s.dailyProgress && typeof s.dailyProgress === 'object' ? s.dailyProgress : {},
+      dailyDone: Array.isArray(s.dailyDone) ? s.dailyDone : [],
+      boughtStyles: Array.isArray(s.boughtStyles) ? s.boughtStyles : [],
+      caravanBought: Array.isArray(s.caravanBought) ? s.caravanBought : [],
+      favor: s.favor ?? null,
+      favorsDone: typeof s.favorsDone === 'number' ? s.favorsDone : 0,
+      lettersSent: typeof s.lettersSent === 'number' ? s.lettersSent : 0,
+      outbox: Array.isArray(s.outbox) ? s.outbox : [],
+      inbox: Array.isArray(s.inbox) ? s.inbox : [],
     };
   } catch {
     return null;

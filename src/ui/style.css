@@ -517,8 +517,101 @@ body.touch-ui .toasts { top: calc(120px + var(--safe-top)); left: calc(16px + va
 .bond-card small { color: var(--soft); font-size: 12px; }
 .decor-callout p { margin: 0 0 12px; font-size: 14px; color: var(--soft); line-height: 1.38; }
 
-/* ---- Kitchen & Terrace Decorate Modal ---- */
-.decor-groups { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+/* ---- Kitchen Decor & Cook Wardrobe Drawers ---- */
+.wardrobe-sheet {
+  width: min(880px, 94vw);
+  max-height: min(44dvh, 390px);
+}
+.decor-sheet {
+  width: min(920px, 94vw);
+  max-height: min(60dvh, 520px);
+}
+.style-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 12px 20px 10px;
+  border-bottom: 1px solid rgba(122, 90, 66, 0.22);
+  background: #efe0bc;
+}
+.style-title {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-right: auto;
+}
+.style-title h2 { font-size: 21px; margin: 0; }
+.unlock-pill {
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--soft);
+}
+.style-tabs {
+  display: flex;
+  gap: 4px;
+  background: #e2cda0;
+  padding: 3px;
+  border-radius: 10px;
+}
+.style-tab {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 12px 7px;
+  font-size: 14px !important;
+  font-weight: 600;
+  color: var(--ink);
+  min-height: 34px;
+}
+.style-tab.sel {
+  background: var(--cream);
+  color: var(--red);
+  box-shadow: 0 1px 4px rgba(58, 35, 24, 0.16);
+}
+.style-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.btn.compact {
+  min-height: 36px;
+  padding: 6px 13px 7px;
+  font-size: 14.5px !important;
+  box-shadow: 0 2px 0 #6d0d1d;
+}
+.btn.alt.compact {
+  box-shadow: 0 2px 0 #b3945a;
+}
+
+.sign-name-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.sign-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 2px solid #c9af7b;
+  background: #fbf3de;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 600;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sign-input:focus {
+  outline: none;
+  border-color: var(--red);
+  background: #fffaf0;
+}
+
+.decor-groups { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
 .decor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; }
 .decor-btn {
   display: flex;
@@ -533,6 +626,12 @@ body.touch-ui .toasts { top: calc(120px + var(--safe-top)); left: calc(16px + va
 }
 .decor-btn:hover { background: #f3e3bd; }
 .decor-btn.sel { border-color: var(--red); background: #f9edd0; }
+.decor-btn.locked {
+  background: #e2cfa4;
+  opacity: 0.78;
+  border: 1.5px dashed rgba(122, 90, 66, 0.45);
+}
+.decor-btn.locked:hover { background: #e8d6ae; }
 .decor-btn .swatch {
   width: 28px;
   height: 28px;
@@ -540,14 +639,200 @@ body.touch-ui .toasts { top: calc(120px + var(--safe-top)); left: calc(16px + va
   flex-shrink: 0;
   border: 2px solid rgba(58, 35, 24, 0.25);
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.decor-btn.locked .swatch {
+  filter: saturate(0.45) brightness(0.86);
+  color: #fff6e4;
+}
+.decor-btn.locked .swatch svg {
+  width: 15px;
+  height: 15px;
+  filter: drop-shadow(0 1px 2px rgba(20, 12, 24, 0.75));
 }
 .decor-copy { display: flex; flex-direction: column; line-height: 1.2; }
 .decor-copy b { font-size: 14.5px; font-weight: 700; }
 .decor-copy small { font-size: 12.5px; color: var(--soft); margin-top: 2px; }
+.decor-copy small.lock-hint { color: #7e2e36; font-style: italic; font-weight: 600; }
+
+.callout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- Critterpedia, Ridge Stamps, Llama Caravan & Mail Composer ---- */
+.journal-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: #ead7ac;
+  border-radius: 11px;
+  padding: 10px 15px;
+  margin-bottom: 14px;
+  border-left: 4px solid #d49622;
+}
+.journal-banner b { font-size: 16.5px; }
+.journal-banner span { font-size: 14px; color: var(--soft); font-style: italic; }
+.bead-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #47281d;
+  color: #ffe399;
+  border-radius: 999px;
+  padding: 5px 13px 6px;
+  font-size: 14.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.bead-pill i { font-style: normal; color: #f6c343; }
+
+.critter-badge {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ead7ac;
+  border: 2px solid rgba(90, 56, 36, 0.22);
+}
+.critter-badge svg { width: 54px; height: 54px; }
+.entry.unk .critter-badge { background: #dfd0ac; opacity: 0.7; }
+.entry.unk .critter-badge svg { filter: brightness(0) opacity(0.32); }
+
+.stamp-sec { margin-bottom: 18px; }
+.stamp-sec h3 {
+  margin: 0 0 9px;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 700;
+}
+.stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 10px;
+}
+.stamp-card {
+  position: relative;
+  background: #efe0bc;
+  border: 1.5px solid #d4bc88;
+  border-radius: 12px;
+  padding: 11px 13px;
+  overflow: hidden;
+}
+.stamp-card.done {
+  background: #f8ecd0;
+  border-color: #c88d2c;
+}
+.stamp-card b { display: block; font-size: 15.5px; padding-right: 54px; }
+.stamp-card p { margin: 4px 0 8px; font-size: 13.5px; color: var(--soft); line-height: 1.35; }
+.stamp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.stamp-bar {
+  flex: 1;
+  height: 7px;
+  background: #dac496;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.stamp-bar i {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+  border-radius: 999px;
+}
+.stamp-card.done .stamp-bar i { background: #c88d2c; }
+.stamp-reward { font-weight: 700; color: #7e3d18; }
+.stamp-seal {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  padding: 2px 7px 3px;
+  border: 2px solid #a3182f;
+  border-radius: 6px;
+  color: #a3182f;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: rotate(-8deg);
+  background: rgba(255, 245, 224, 0.85);
+}
+
+.caravan-sheet {
+  width: min(860px, 94vw);
+  max-height: min(76dvh, 620px);
+}
+.caravan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.caravan-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  background: #ead7ac;
+  border-radius: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid rgba(122, 90, 66, 0.22);
+}
+.caravan-card.sold { opacity: 0.68; }
+.caravan-head { display: flex; align-items: center; gap: 10px; }
+.caravan-head .swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 2px solid rgba(58, 35, 24, 0.25);
+}
+.caravan-head b { font-size: 15.5px; display: block; line-height: 1.2; }
+.caravan-head small { font-size: 12.5px; color: var(--soft); }
+.caravan-card p { margin: 0; font-size: 13.5px; color: var(--ink); line-height: 1.38; }
+.caravan-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bead-cost { font-weight: 700; font-size: 14.5px; color: #7e3d18; font-variant-numeric: tabular-nums; }
+
+.mail-who-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.mail-who-btn {
+  text-align: left;
+  background: #ead7ac;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 15px !important;
+  font-weight: 600;
+}
+.mail-who-btn.sel {
+  border-color: var(--red);
+  background: #f9edd0;
+}
+.mail-who-btn small { display: block; font-size: 12px; color: var(--soft); font-weight: 400; }
 
 @media (max-width: 720px) {
   .terrace-foot { grid-template-columns: 1fr; }
   .decor-grid { grid-template-columns: 1fr 1fr; }
+  .style-bar { padding: 10px 14px 8px; gap: 8px; }
+  .wardrobe-sheet { max-height: 46dvh; }
+  .decor-sheet { max-height: 64dvh; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01s !important; } }

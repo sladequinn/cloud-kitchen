@@ -57,7 +57,7 @@ export function basket(r = 0.26, h = 0.26, seed = 1): THREE.BufferGeometry {
   return g;
 }
 
-function createSignCanvas(): { texture: THREE.CanvasTexture; redraw: (style: DecorState['sign']) => void } {
+function createSignCanvas(): { texture: THREE.CanvasTexture; redraw: (style: DecorState['sign'], name?: string) => void } {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 320;
@@ -65,10 +65,13 @@ function createSignCanvas(): { texture: THREE.CanvasTexture; redraw: (style: Dec
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  let current: DecorState['sign'] = 'wood';
+  let currentStyle: DecorState['sign'] = 'wood';
+  let currentName = '';
 
-  const draw = (style: DecorState['sign'] = current) => {
-    current = style;
+  const draw = (style: DecorState['sign'] = currentStyle, name: string = currentName) => {
+    currentStyle = style;
+    currentName = name;
+    const title = name.trim() || 'Small Potatoes';
     const r = rng(417);
     g.save();
     g.setTransform(2, 0, 0, 2, 0, 0);
@@ -131,11 +134,12 @@ function createSignCanvas(): { texture: THREE.CanvasTexture; redraw: (style: Dec
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
 
-    g.font = 'italic 700 60px "Fraunces", Georgia, serif';
+    const titleSize = title.length > 17 ? 50 : 60;
+    g.font = `italic 700 ${titleSize}px "Fraunces", Georgia, serif`;
     g.fillStyle = style === 'starlit' ? 'rgba(9, 12, 26, 0.65)' : 'rgba(34, 16, 6, 0.55)';
-    g.fillText('Small Potatoes', 258, 84, 412);
+    g.fillText(title, 258, 84, 412);
     g.fillStyle = style === 'starlit' ? '#ffe59c' : '#f8e9c6';
-    g.fillText('Small Potatoes', 256, 81, 412);
+    g.fillText(title, 256, 81, 412);
 
     g.font = '700 20px "Plus Jakarta Sans", sans-serif';
     g.fillStyle = style === 'starlit' ? 'rgba(9, 12, 26, 0.55)' : 'rgba(34, 16, 6, 0.45)';
@@ -146,13 +150,13 @@ function createSignCanvas(): { texture: THREE.CanvasTexture; redraw: (style: Dec
     t.needsUpdate = true;
   };
 
-  draw('wood');
+  draw('wood', '');
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([
       document.fonts.load('italic 700 60px "Fraunces"'),
       document.fonts.load('700 20px "Plus Jakarta Sans"'),
     ])
-      .then(() => draw(current))
+      .then(() => draw(currentStyle, currentName))
       .catch(() => {});
   }
   return { texture: t, redraw: draw };
@@ -191,11 +195,24 @@ export class Kitchen {
   private flameMat: THREE.ShaderMaterial;
   private stove: THREE.Mesh;
   private clothMats: THREE.MeshStandardMaterial[];
-  private signRedraw: (style: DecorState['sign']) => void;
+  private potMat: THREE.MeshStandardMaterial;
+  private candleFlameMat = glowMat(0xffbe55, 2.2);
+  private signRedraw: (style: DecorState['sign'], name?: string) => void;
   private harvestGarland = new THREE.Group();
   private festiveGarland = new THREE.Group();
+  private chimesGarland = new THREE.Group();
+  private chimeBells: THREE.Group[] = [];
+  private stoolWoven = new THREE.Group();
+  private stoolPlush = new THREE.Group();
+  private tableCantuta = new THREE.Group();
+  private tableCandles = new THREE.Group();
+  private tableSpices = new THREE.Group();
+  private tableFeast = new THREE.Group();
+  private wallHerbs = new THREE.Group();
+  private wallTapestry = new THREE.Group();
   private textileStyle: DecorState['textile'] = 'cochineal';
   private signStyle: DecorState['sign'] = 'wood';
+  private signName = '';
 
   constructor() {
     const root = this.root;
@@ -261,6 +278,10 @@ export class Kitchen {
     b.add(cloth[1]!, at(runner(1.15, 0.16, 0.62, 5), 1.55, K.counterY + 0.004, cz + 0.445));
     BOXES.push({ x: KITCHEN.x, z: KITCHEN.z + cz, hw: K.counterHalf + 0.15, hd: 0.42 });
 
+    const plushMat = surf({ kind: 'cloth', color: 0xf4ebd6, roughness: 0.96, bump: 1.4, scale: 1.6 });
+    this.cutaway(plushMat);
+    const swb = new Builder();
+    const spb = new Builder();
     K.stools.forEach((x, i) => {
       const y = K.stoolY;
       b.add(wood, at(new THREE.CylinderGeometry(0.21, 0.19, 0.07, 14), x, y - 0.06, K.stoolZ), 0x94683f, 0.2);
@@ -272,9 +293,20 @@ export class Kitchen {
       const uv = cushion.attributes.uv!;
       const p = cushion.attributes.position!;
       for (let k = 0; k < uv.count; k++) uv.setXY(k, p.getX(k) * 1.6 + i * 0.3, p.getZ(k) * 1.6 + i * 0.21);
-      b.add(cloth[(i + 1) % 4]!, at(cushion, x, y - 0.01, K.stoolZ));
+      swb.add(cloth[(i + 1) % 4]!, at(cushion, x, y - 0.01, K.stoolZ));
+
+      // Fluffy alpaca fleece stool throw with tufted drape edges.
+      spb.add(plushMat, at(lathe([[0.01, 0.095], [0.13, 0.098], [0.22, 0.07], [0.245, 0.015], [0.22, -0.06], [0.19, -0.03]], 22, 0.12, i + 7), x, y - 0.01, K.stoolZ));
+      for (let t = 0; t < 6; t++) {
+        const a = (t / 6) * TAU + i * 0.6;
+        spb.add(plushMat, at(blob(0.058, 1, 0.22, 2, t + i * 5), x + Math.cos(a) * 0.18, y - 0.03, K.stoolZ + Math.sin(a) * 0.18, 0, 0, 0, [1.1, 0.85, 1.1]));
+      }
       OBSTACLES.push({ x: KITCHEN.x + x, z: KITCHEN.z + K.stoolZ, r: 0.2 });
     });
+    swb.build(this.stoolWoven);
+    spb.build(this.stoolPlush);
+    this.stoolPlush.visible = false;
+    root.add(this.stoolWoven, this.stoolPlush);
 
     // Clay oven.
     const o = K.oven;
@@ -325,10 +357,15 @@ export class Kitchen {
 
     // Brazier and simmering pot on the counter, beside the chopping board.
     b.add(clay, at(lathe([[0.17, 0], [0.24, 0.03], [0.26, 0.12], [0.24, 0.17], [0.2, 0.17], [0.17, 0.08], [0.02, 0.06]], 22, 0.04), K.potX, K.counterY, cz - 0.05), 0x9c5a35);
-    const glazed = surf({ kind: 'clay', color: 0xffffff, vertexColors: true, scale: 3.2, bump: 0.7, roughness: 0.58 });
-    const pot = lathe([[0.02, 0.02], [0.17, 0.0], [0.26, 0.09], [0.27, 0.19], [0.225, 0.27], [0.25, 0.3], [0.235, 0.31], [0.2, 0.26], [0.235, 0.18], [0.15, 0.05], [0.02, 0.05]], 56, 0.02);
-    b.add(glazed, at(pot, K.potX, K.counterY + 0.15, cz - 0.05), 0x7a3d24, 0.2);
-    for (const s of [-1, 1]) b.add(glazed, at(new THREE.TorusGeometry(0.06, 0.018, 8, 14), K.potX + s * 0.305, K.counterY + 0.36, cz - 0.05, 0, 0, Math.PI / 2), 0x7a3d24);
+    this.potMat = surf({ kind: 'clay', color: 0x7a3d24, scale: 3.2, bump: 0.7, roughness: 0.62, metalness: 0.06 });
+    this.cutaway(this.potMat);
+    const potGeos: THREE.BufferGeometry[] = [
+      at(lathe([[0.02, 0.02], [0.17, 0.0], [0.26, 0.09], [0.27, 0.19], [0.225, 0.27], [0.25, 0.3], [0.235, 0.31], [0.2, 0.26], [0.235, 0.18], [0.15, 0.05], [0.02, 0.05]], 56, 0.02), K.potX, K.counterY + 0.15, cz - 0.05),
+      ...[-1, 1].map((s) => at(new THREE.TorusGeometry(0.06, 0.018, 8, 14), K.potX + s * 0.305, K.counterY + 0.36, cz - 0.05, 0, 0, Math.PI / 2)),
+    ];
+    const potMesh = new THREE.Mesh(merge(potGeos), this.potMat);
+    potMesh.castShadow = potMesh.receiveShadow = true;
+    root.add(potMesh);
     this.pot.set(KITCHEN.x + K.potX, KITCHEN.y + K.counterY + 0.42, KITCHEN.z + cz - 0.05);
     this.potLiquid = new THREE.Mesh(new THREE.CircleGeometry(0.218, 56).rotateX(-Math.PI / 2), brothMat(0xc98a2e, 0.218));
     this.potLiquid.receiveShadow = true;
@@ -385,13 +422,38 @@ export class Kitchen {
     b.add(clay, beam(V(2.19, K.counterY + 0.08, cz - 0.18), V(2.06, K.counterY + 0.19, cz - 0.18), 0.026, 0.014, { sides: 8 }), 0x35706c);
     b.add(clay, at(new THREE.TorusGeometry(0.075, 0.013, 8, 16, Math.PI), 2.3, K.counterY + 0.2, cz - 0.18), 0x7b4a24);
     for (let i = 0; i < 3; i++) b.add(clay, at(lathe([[0.02, 0], [0.04, 0], [0.052, 0.05], [0.05, 0.08], [0.044, 0.075], [0.02, 0.02]], 14), -2.25 + i * 0.13, K.counterY, cz - 0.25 + (i % 2) * 0.09), glaze[i]);
-    b.add(clay, at(lathe([[0.02, 0], [0.06, 0], [0.08, 0.09], [0.05, 0.17], [0.06, 0.2], [0.05, 0.19], [0.02, 0.1]], 16), -1.62, K.counterY, cz - 0.24), 0xe8d8b4);
-    for (let i = 0; i < 7; i++) {
-      const a = i * 2.4;
-      const tip = V(-1.62 + Math.cos(a) * 0.12, K.counterY + 0.38 + (i % 3) * 0.05, cz - 0.24 + Math.sin(a) * 0.12);
-      b.add(weave, beam(V(-1.62, K.counterY + 0.16, cz - 0.24), tip, 0.006, 0.004, { sides: 4 }), 0x4d6b34);
-      b.add(weave, at(lathe([[0.006, 0], [0.02, -0.03], [0.03, -0.075], [0.022, -0.08], [0.004, -0.02]], 8), tip.x, tip.y + 0.01, tip.z, 0, Math.sin(a) * 0.5, -Math.cos(a) * 0.5), 0xd3265b);
+
+    // Carved cedar wardrobe chest & brass vanity mirror in the open nook beside the daybed, facing the front path (+Z).
+    const wPos = K.wardrobe;
+    b.add(wood, at(softBox(0.94, 0.50, 0.48, 0.06, 2, 0.04, 14), wPos.x, 0.27, wPos.z), 0x7a4e2f, 0.14);
+    b.add(wood, at(softBox(1.0, 0.07, 0.52, 0.06, 2, 0.03, 19), wPos.x, 0.54, wPos.z), 0x8f5d38, 0.12);
+    for (const sx of [-0.41, 0.41]) {
+      b.add(wood, at(softBox(0.08, 0.06, 0.50, 0.04), wPos.x + sx, 0.04, wPos.z), 0x5c3920);
+      b.add(metal, at(softBox(0.05, 0.12, 0.04, 0.02), wPos.x + sx * 0.72, 0.48, wPos.z + 0.25), 0xd4a442);
     }
+    b.add(metal, at(new THREE.CylinderGeometry(0.038, 0.038, 0.02, 12), wPos.x, 0.45, wPos.z + 0.25, Math.PI / 2, 0, 0), 0xd4a442);
+    // Folded woven cloth resting on the right side of the chest lid.
+    b.add(cloth[0]!, at(softBox(0.34, 0.08, 0.32, 0.18, 4, 0.06, 8), wPos.x + 0.24, 0.61, wPos.z + 0.01));
+    // Woven dressing rug in front of the chest so the nook reads clearly from the walkway.
+    b.add(cloth[1]!, at(softBox(1.08, 0.025, 0.68, 0.22, 4, 0.03, 11), wPos.x, 0.014, wPos.z + 0.68));
+    // Tilted brass-framed vanity mirror on the left side of the chest, facing +Z.
+    const mx = wPos.x - 0.18;
+    const my = 0.87;
+    const mz = wPos.z - 0.04;
+    b.add(wood, at(softBox(0.26, 0.04, 0.14, 0.05), mx, 0.59, mz), 0x6c4427);
+    b.add(metal, at(new THREE.TorusGeometry(0.22, 0.022, 10, 24), mx, my, mz, -0.14, 0, 0, [0.85, 1.15, 1]), 0xd6a542);
+    const mirrorGlass = new THREE.Mesh(
+      new THREE.CircleGeometry(0.205, 22),
+      new THREE.MeshStandardMaterial({ color: 0xd4e6ee, roughness: 0.1, metalness: 0.92, emissive: 0x3b4d5a, emissiveIntensity: 0.18 }),
+    );
+    mirrorGlass.position.set(mx, my, mz + 0.008);
+    mirrorGlass.rotation.set(-0.14, 0, 0);
+    mirrorGlass.scale.set(0.85, 1.15, 1);
+    root.add(mirrorGlass);
+    BOXES.push({ x: KITCHEN.x + wPos.x, z: KITCHEN.z + wPos.z, hw: 0.52, hd: 0.30 });
+
+    this.buildTabletops(clay, weave, wood, plain, metal, cz);
+    this.buildWallDecor(wood, plain, weave, cloth[0]!);
 
     // Daybed for resting, piled with blankets.
     const bx = K.bed.x;
@@ -443,10 +505,11 @@ export class Kitchen {
     this.buildRoof(r);
     this.bunting = this.buildBunting();
     root.add(this.bunting);
-    this.buildGarlands(r, plain, weave);
+    this.buildGarlands(r, plain, weave, metal);
     this.harvestGarland.visible = false;
     this.festiveGarland.visible = false;
-    root.add(this.harvestGarland, this.festiveGarland);
+    this.chimesGarland.visible = false;
+    root.add(this.harvestGarland, this.festiveGarland, this.chimesGarland);
 
     this.flameMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -585,7 +648,124 @@ export class Kitchen {
     return m;
   }
 
-  private buildGarlands(r: () => number, plain: THREE.MeshStandardMaterial, weave: THREE.MeshStandardMaterial) {
+  private buildTabletops(
+    clay: THREE.MeshStandardMaterial,
+    weave: THREE.MeshStandardMaterial,
+    wood: THREE.MeshStandardMaterial,
+    plain: THREE.MeshStandardMaterial,
+    metal: THREE.MeshStandardMaterial,
+    cz: number,
+  ) {
+    const tx = -1.62;
+    const tz = cz - 0.24;
+    const y0 = K.counterY;
+
+    // 1. Cantuta Vase (default)
+    const cb = new Builder();
+    cb.add(clay, at(lathe([[0.02, 0], [0.06, 0], [0.08, 0.09], [0.05, 0.17], [0.06, 0.2], [0.05, 0.19], [0.02, 0.1]], 16), tx, y0, tz), 0xe8d8b4);
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.4;
+      const tip = V(tx + Math.cos(a) * 0.12, y0 + 0.38 + (i % 3) * 0.05, tz + Math.sin(a) * 0.12);
+      cb.add(weave, beam(V(tx, y0 + 0.16, tz), tip, 0.006, 0.004, { sides: 4 }), 0x4d6b34);
+      cb.add(weave, at(lathe([[0.006, 0], [0.02, -0.03], [0.03, -0.075], [0.022, -0.08], [0.004, -0.02]], 8), tip.x, tip.y + 0.01, tip.z, 0, Math.sin(a) * 0.5, -Math.cos(a) * 0.5), 0xd3265b);
+    }
+    cb.build(this.tableCantuta);
+
+    // 2. Beeswax Tapers on clay saucers with warm glowing flames
+    const lb = new Builder();
+    const candles: [number, number, number][] = [[0, 0, 0.19], [-0.085, 0.055, 0.13], [0.085, 0.04, 0.155]];
+    lb.add(clay, at(new THREE.CylinderGeometry(0.16, 0.145, 0.02, 18), tx, y0 + 0.01, tz + 0.02), 0x8f5434);
+    const flames: THREE.BufferGeometry[] = [];
+    for (const [dx, dz, h] of candles) {
+      lb.add(plain, at(new THREE.CylinderGeometry(0.028, 0.032, h, 12), tx + dx, y0 + 0.02 + h / 2, tz + dz), 0xf3d484, 0.08);
+      flames.push(at(new THREE.ConeGeometry(0.015, 0.044, 8), tx + dx, y0 + 0.045 + h, tz + dz));
+    }
+    lb.build(this.tableCandles);
+    this.tableCandles.add(new THREE.Mesh(merge(flames), this.candleFlameMat));
+    this.tableCandles.visible = false;
+
+    // 3. Nested Spice Bowls (ají gold, purple cornmeal, green huacatay)
+    const sb = new Builder();
+    sb.add(wood, at(softBox(0.38, 0.024, 0.22, 0.05), tx, y0 + 0.012, tz + 0.02), 0x855834);
+    const spices: [number, number, number, number][] = [
+      [-0.11, 0.02, 0x35706c, 0xe89824],
+      [0, -0.01, 0xa8502c, 0x6a245c],
+      [0.11, 0.03, 0xd8c6a2, 0x4c7c36],
+    ];
+    for (const [dx, dz, bowlCol, spiceCol] of spices) {
+      sb.add(clay, at(lathe([[0.015, 0], [0.048, 0], [0.062, 0.038], [0.056, 0.046], [0.042, 0.024], [0.015, 0.02]], 14), tx + dx, y0 + 0.022, tz + dz), bowlCol);
+      sb.add(plain, at(blob(0.044, 1, 0.12, 2, dx * 20), tx + dx, y0 + 0.052, tz + dz, 0, 0, 0, [1, 0.55, 1]), spiceCol);
+    }
+    sb.add(metal, beam(V(tx + 0.14, y0 + 0.05, tz + 0.06), V(tx + 0.21, y0 + 0.09, tz + 0.09), 0.008, 0.006, { sides: 6 }), 0xd2a142);
+    sb.build(this.tableSpices);
+    this.tableSpices.visible = false;
+
+    // 4. Harvest Bread & Oca Basket
+    const fb = new Builder();
+    fb.add(plain, at(basket(0.17, 0.11, 14), tx, y0, tz + 0.02));
+    for (const [dx, dz, col, sx] of [
+      [-0.05, 0.02, 0xd99642, 1.2],
+      [0.05, -0.01, 0xc87f32, 1.15],
+      [0.01, 0.06, 0xe2a852, 1.1],
+      [-0.02, -0.05, 0xd96644, 0.8],
+      [0.07, 0.05, 0xe8b842, 0.78],
+    ] as const) {
+      fb.add(plain, at(blob(0.055, 2, 0.12, 1.4, dx * 30), tx + dx, y0 + 0.095, tz + 0.02 + dz, dx * 4, 0, 0, [sx, 0.72, 0.9]), col, 0.15);
+    }
+    fb.build(this.tableFeast);
+    this.tableFeast.visible = false;
+
+    this.root.add(this.tableCantuta, this.tableCandles, this.tableSpices, this.tableFeast);
+  }
+
+  private buildWallDecor(
+    wood: THREE.MeshStandardMaterial,
+    plain: THREE.MeshStandardMaterial,
+    weave: THREE.MeshStandardMaterial,
+    clothMat: THREE.MeshStandardMaterial,
+  ) {
+    // Lush ají & garlic ristras draped visibly along the back wall.
+    const hb = new Builder();
+    const xs = [-1.15, -0.25, 0.65, 1.55, 2.45];
+    xs.forEach((x, idx) => {
+      hb.add(plain, beam(V(x, 2.48, -2.56), V(x, 1.46, -2.56), 0.01, 0.01, { sides: 5 }), 0xd2be94);
+      const isGarlic = idx % 2 === 1;
+      for (let k = 0; k < 10; k++) {
+        const y = 2.34 - k * 0.075;
+        const a = k * 2.1 + idx;
+        if (isGarlic) {
+          hb.add(plain, at(blob(0.042, 1, 0.15, 2, k + idx * 7), x + Math.cos(a) * 0.042, y, -2.54 + Math.sin(a) * 0.038, 0, 0, 0, [1.05, 0.85, 1.05]), k % 3 === 0 ? 0xe9d8c4 : 0xf6eee0);
+        } else {
+          hb.add(plain, at(lathe([[0.005, 0], [0.032, 0.03], [0.026, 0.1], [0.004, 0.17]], 7), x + Math.cos(a) * 0.045, y, -2.54 + Math.sin(a) * 0.04, a, Math.PI + 0.42, 0), k % 3 === 0 ? 0xe5861e : 0xc62418, 0.15);
+        }
+      }
+    });
+    hb.build(this.wallHerbs);
+    this.wallHerbs.visible = false;
+
+    // Ceremonial woven wall tapestry hanging on a cedar dowel along the back wall.
+    const tb = new Builder();
+    const tx = 0.85;
+    const tz = -2.62;
+    tb.add(wood, beam(V(tx - 1.15, 2.42, tz), V(tx + 1.15, 2.42, tz), 0.028, 0.028, { sides: 8 }), 0x6f4729);
+    for (const sx of [-1.18, 1.18]) tb.add(wood, at(new THREE.SphereGeometry(0.042, 8, 6), tx + sx, 2.42, tz), 0xcfa03e);
+    tb.add(clothMat, at(hanging(2.05, 1.12, 19, 4, 0.028), tx, 2.40, tz + 0.02));
+    for (let i = 0; i < 15; i++) {
+      const fx = tx - 0.96 + (i / 14) * 1.92;
+      tb.add(weave, beam(V(fx, 1.28, tz + 0.03), V(fx, 1.16, tz + 0.03), 0.012, 0.006, { sides: 4 }), i % 2 ? 0xe5b23c : 0xb82438);
+    }
+    tb.build(this.wallTapestry);
+    this.wallTapestry.visible = false;
+
+    this.root.add(this.wallHerbs, this.wallTapestry);
+  }
+
+  private buildGarlands(
+    r: () => number,
+    plain: THREE.MeshStandardMaterial,
+    weave: THREE.MeshStandardMaterial,
+    metal: THREE.MeshStandardMaterial,
+  ) {
     const hw = KITCHEN.w / 2 - 0.35;
     const fz = KITCHEN.d / 2 - 0.18;
     const y0 = 2.48;
@@ -629,6 +809,32 @@ export class Kitchen {
       fb.add(weave, at(bell, p.x, p.y - 0.01, p.z + 0.02, i * 0.8, 0.15, (i % 2 ? 1 : -1) * 0.18), i % 3 === 0 ? 0xf08c2b : 0xd9235c, 0.2);
     }
     fb.build(this.festiveGarland);
+
+    // Mule-bell brass wind chimes along the front eaves with swaying brass bells & yarn tassels.
+    const cordPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      cordPts.push(V(-hw + t * hw * 2, y0 - Math.sin(t * Math.PI) * 0.12, fz + 0.03));
+    }
+    const cb = new Builder();
+    cb.add(plain, tube(cordPts, 0.012, 18, 5), 0x9b6d3b);
+    cb.build(this.chimesGarland);
+    const tasselColors = [TEXTILE.red, TEXTILE.marigold, TEXTILE.turquoise, TEXTILE.magenta];
+    for (let i = 0; i < 9; i++) {
+      const t = (i + 0.5) / 9;
+      const x = -hw + t * hw * 2;
+      const sag = Math.sin(t * Math.PI) * 0.12;
+      const bellGroup = new THREE.Group();
+      bellGroup.position.set(x, y0 - sag, fz + 0.03);
+      const bb = new Builder();
+      const drop = 0.16 + (i % 3) * 0.055;
+      bb.add(plain, beam(V(0, 0, 0), V(0, -drop, 0), 0.007, 0.007, { sides: 4 }), 0xcbb48a);
+      bb.add(metal, at(lathe([[0.012, 0], [0.028, -0.02], [0.044, -0.085], [0.052, -0.115], [0.044, -0.115], [0.01, -0.02]], 12), 0, -drop, 0), 0xd8a33a);
+      bb.add(weave, at(new THREE.ConeGeometry(0.026, 0.085, 7), 0, -drop - 0.155, 0), tasselColors[i % tasselColors.length]!);
+      bb.build(bellGroup);
+      this.chimesGarland.add(bellGroup);
+      this.chimeBells.push(bellGroup);
+    }
   }
 
   applyDecor(decor: DecorState) {
@@ -643,12 +849,40 @@ export class Kitchen {
         prev?.dispose();
       });
     }
-    if (decor.sign !== this.signStyle) {
+    const nextName = decor.kitchenName ?? '';
+    if (decor.sign !== this.signStyle || nextName !== this.signName) {
       this.signStyle = decor.sign;
-      this.signRedraw(decor.sign);
+      this.signName = nextName;
+      this.signRedraw(decor.sign, nextName);
     }
     this.harvestGarland.visible = decor.garland === 'harvest';
     this.festiveGarland.visible = decor.garland === 'festive';
+    this.chimesGarland.visible = decor.garland === 'chimes';
+
+    this.tableCantuta.visible = decor.tabletop === 'cantuta';
+    this.tableCandles.visible = decor.tabletop === 'candles';
+    this.tableSpices.visible = decor.tabletop === 'spices';
+    this.tableFeast.visible = decor.tabletop === 'feast';
+
+    this.wallHerbs.visible = decor.wall === 'herbs';
+    this.wallTapestry.visible = decor.wall === 'tapestry';
+
+    this.stoolWoven.visible = decor.seating === 'woven';
+    this.stoolPlush.visible = decor.seating === 'plush';
+
+    if (decor.cookware === 'copper') {
+      this.potMat.color.setHex(0xda8448);
+      this.potMat.roughness = 0.24;
+      this.potMat.metalness = 0.86;
+    } else if (decor.cookware === 'terracotta') {
+      this.potMat.color.setHex(0xc86132);
+      this.potMat.roughness = 0.42;
+      this.potMat.metalness = 0.08;
+    } else {
+      this.potMat.color.setHex(0x7a3d24);
+      this.potMat.roughness = 0.62;
+      this.potMat.metalness = 0.06;
+    }
   }
 
   update(dt: number, time: number, night: number, blocked: boolean, cook: THREE.Vector3) {
@@ -665,5 +899,15 @@ export class Kitchen {
     this.flameMat.uniforms.t!.value = time;
     this.flameMat.uniforms.k!.value = this.heat;
     this.flames.visible = this.heat > 0.02;
+    if (this.tableCandles.visible) {
+      this.candleFlameMat.emissiveIntensity = (1.8 + night * 1.6) * (0.9 + 0.1 * Math.sin(time * 8.4));
+    }
+    if (this.chimesGarland.visible) {
+      for (let i = 0; i < this.chimeBells.length; i++) {
+        const bell = this.chimeBells[i]!;
+        bell.rotation.z = Math.sin(time * 1.7 + i * 0.72) * 0.11;
+        bell.rotation.x = Math.cos(time * 1.3 + i * 0.5) * 0.05;
+      }
+    }
   }
 }
