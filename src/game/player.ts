@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { angleDelta, clamp, damp } from '../core/math';
 import type { Input } from '../core/input';
 import { ALL_STAIRS, bedMask, BOXES, COURTYARD, FLYING, FLY_DEPTH, FLY_SPACING, GATE, groundAt, inExpandedArea, LEVELS, OBSTACLES, onBridge, onCrest, onDeck, onSaltPans, onSummitStair, onWaystation, pathDistance, sAt, SPRING, SPRING_Y, wildness, zAt } from '../world/layout';
+import { onNook } from '../world/nook';
 import type { Cook } from './cook';
 import type { Env } from './env';
 import { WALKERS, type Walker } from './nav';
@@ -13,6 +14,7 @@ export class Player {
   readonly pos = new THREE.Vector3();
   heading = Math.PI;
   speed = 0;
+  nookPaved = false;
   private vel = new THREE.Vector2();
   private vy = 0;
   private air = false;
@@ -225,6 +227,7 @@ export class Player {
       this.onStairs ||
       onFlying ||
       onCourtyard ||
+      (this.nookPaved && onNook(x, z)) ||
       onWaystation(x, z) ||
       onSaltPans(x, z) ||
       onCrest(x, z) ||

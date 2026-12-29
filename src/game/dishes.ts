@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { DISHES, dish, herb, isTuber, nameOf, tuber, type Dish, type StepKind, type Tuber } from '../content';
+import { DISHES, dish, garnishById, herb, isTuber, nameOf, tuber, type Dish, type StepKind, type Tuber } from '../content';
 import { clamp, easeOutBack, noise2, rng, TAU } from '../core/math';
 import { at, beam, blob, lathe, merge, paint } from '../world/geo';
 import { brothMat, surf } from '../world/materials';
 import { cookedMat, faceMat, roundGeo, skinMat, tuberGeo } from '../world/tubers';
+import type { GarnishId, SavedSpecial } from './state';
 
 export interface Recipe {
   dish: Dish | null;
@@ -15,7 +16,10 @@ export interface Recipe {
   parts: string[];
   look: Dish['look'];
   special?: boolean;
+  specialKey?: string;
 }
+
+export const specialKeyOf = (parts: string[]) => [...parts].sort().join('+');
 
 function assign(wants: string[][], parts: string[]): boolean {
   if (wants.length !== parts.length) return false;
@@ -38,48 +42,60 @@ function flavorPrefix(tags: string[]): string {
 }
 
 /** Every combination makes something: a known dish if it fits, otherwise a Chef's Special of the cook's own. */
-export function matchRecipe(parts: string[]): Recipe | null {
+export function matchRecipe(parts: string[], savedSpecials: SavedSpecial[] = []): Recipe | null {
   if (!parts.length) return null;
   const known = DISHES.find((d) => assign(d.wants, parts)) ?? DISHES.find((d) => d.wants.length < parts.length && parts.some((_, k) => assign(d.wants, parts.filter((_, q) => q !== k)) && !isTuber(parts[k]!)));
   if (known) return { dish: known, id: known.id, name: known.name, blurb: known.blurb, steps: known.steps, tags: known.tags, parts, look: known.look, special: false };
+  const sKey = specialKeyOf(parts);
+  const saved = savedSpecials.find((sp) => sp.key === sKey);
   const baseTags = [...new Set(parts.flatMap((p) => tuber(p)?.tags ?? herb(p)?.tags ?? []))];
   const tags = [...new Set([...baseTags, 'warm', 'surprising'])];
   const prefix = flavorPrefix(baseTags);
   const roots = parts.filter(isTuber);
-  const herbNames = parts.filter((p) => !isTuber(p)).map(nameOf);
+  const herbIds = parts.filter((p) => !isTuber(p));
+  const herbNames = herbIds.map(nameOf);
   if (!roots.length) {
     return {
       dish: null,
       id: 'own-tea',
-      name: `${prefix} ${herbNames.join(' & ')} Cup`,
+      name: saved?.name ?? `${prefix} ${herbNames.join(' & ')} Cup`,
       blurb: `Chef’s Special infusion: ${parts.map(nameOf).join(' and ')}, steeped fresh for the evening air.`,
       steps: ['pour'],
       tags: [...tags, 'tea', 'steaming'],
       parts,
       look: { style: 'cup', sauce: '#b9a650', garnish: '#7ba355' },
       special: true,
+      specialKey: sKey,
     };
   }
   const a = tuber(roots[0]!)!;
   const names = roots.map(nameOf);
   const herbTail = herbNames.length ? ` with ${herbNames[0]}` : '';
-  const name =
+  const autoName =
     roots.length === 1
       ? `${prefix} ${names[0]}${herbTail}`
       : roots.length === 2
         ? `${prefix} ${names[0]} & ${names[1]} Skillet`
         : `${prefix} Cloud-Ridge Medley`;
   const style = baseTags.includes('hearty') || baseTags.includes('earthy') ? 'stew' : 'medley';
+  const hasGrindable = herbIds.some((h) => h === 'huacatay' || h === 'muna' || h === 'sal-rosada' || h === 'lucuma');
+  const prep: StepKind[] = [];
+  if (a.id !== 'olluco' && a.id !== 'choclo' && a.id !== 'oca-dulce' && a.id !== 'chuno') prep.push('peel');
+  prep.push('chop');
+  if (hasGrindable) prep.push('batan');
+  prep.push(style === 'medley' ? 'skillet' : 'stir');
+  prep.push('plate');
   return {
     dish: null,
     id: 'own',
-    name,
+    name: saved?.name ?? autoName,
     blurb: `Chef’s Special — your own blend of ${parts.map(nameOf).join(', ')}.`,
-    steps: [a.id === 'olluco' || a.id === 'choclo' || a.id === 'oca-dulce' || a.id === 'chuno' ? 'chop' : 'peel', 'chop', 'stir', 'plate'],
+    steps: prep,
     tags,
     parts,
     look: { style, sauce: a.flesh2, garnish: '#6f9a5c' },
     special: true,
+    specialKey: sKey,
   };
 }
 
@@ -142,7 +158,55 @@ export interface Plated {
   liquid?: THREE.Mesh;
 }
 
-export function dishModel(r: Recipe): Plated {
+export function applyGarnishMesh(root: THREE.Object3D, garnish: GarnishId, y = 0.095) {
+  const def = garnishById(garnish);
+  if (!def) return;
+  const g = new THREE.Group();
+  g.name = 'garnish-flourish';
+  const r = rng(garnish.length * 31 + 7);
+  if (garnish === 'salt') {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffd8d2, emissive: 0x522a28, emissiveIntensity: 0.16, roughness: 0.22, metalness: 0.15 });
+    for (let i = 0; i < 14; i++) {
+      const a = r() * TAU;
+      const d = 0.015 + r() * 0.095;
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.0055 + r() * 0.003, 0), mat);
+      m.position.set(Math.cos(a) * d, y + r() * 0.014, Math.sin(a) * d);
+      m.rotation.set(r() * 3, r() * 3, r() * 3);
+      g.add(m);
+    }
+  } else if (garnish === 'huacatay') {
+    const oilMat = new THREE.MeshStandardMaterial({ color: 0x458632, roughness: 0.14, metalness: 0.12 });
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * TAU + r() * 0.3;
+      const d = 0.03 + r() * 0.08;
+      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.007 + r() * 0.004, 8, 6), oilMat);
+      drop.scale.set(1.2, 0.36, 1.2);
+      drop.position.set(Math.cos(a) * d, y + 0.004, Math.sin(a) * d);
+      g.add(drop);
+    }
+    const sprigMat = new THREE.MeshStandardMaterial({ color: 0x5aa03c, roughness: 0.65, side: THREE.DoubleSide });
+    for (let i = 0; i < 4; i++) {
+      const lf = new THREE.Mesh(leaf(0.034, 0.018, 0.35), sprigMat);
+      lf.position.set(Math.cos(i * 1.6) * 0.02, y + 0.016, Math.sin(i * 1.6) * 0.02);
+      lf.rotation.set(-0.25, i * 1.57 + 0.4, 0);
+      g.add(lf);
+    }
+  } else {
+    const spiceMat = new THREE.MeshStandardMaterial({ color: 0xd96e26, roughness: 0.72 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf0ad3e, roughness: 0.65 });
+    for (let i = 0; i < 16; i++) {
+      const a = r() * TAU;
+      const d = 0.012 + r() * 0.095;
+      const speck = new THREE.Mesh(new THREE.DodecahedronGeometry(0.0045 + r() * 0.0028, 0), i % 3 === 0 ? goldMat : spiceMat);
+      speck.scale.set(1.3, 0.45, 1.1);
+      speck.position.set(Math.cos(a) * d, y + r() * 0.012, Math.sin(a) * d);
+      g.add(speck);
+    }
+  }
+  root.add(g);
+}
+
+export function dishModel(r: Recipe, garnish?: GarnishId): Plated {
   const root = new THREE.Group();
   const stages: THREE.Object3D[] = [];
   const roots = r.parts.map(tuber).filter((t): t is Tuber => !!t);
@@ -320,6 +384,7 @@ export function dishModel(r: Recipe): Plated {
     group(put(sprig(16, 0, 0.09), 0, 0.09, 0), put(mound(0.05, 0.026, 0xfaf3e2, 0.2, 7), 0.115, 0.03, 0.06));
   }
   if (herbs.length && st !== 'roast') root.children.at(-1)!.add(put(sprig(6, 0, 0.03, herbs[0]!.leaf), -0.05, 0.1, 0.02));
+  if (garnish) applyGarnishMesh(root, garnish, st === 'layers' ? 0.125 : st === 'stew' ? 0.088 : 0.092);
   return { root, stages };
 }
 
@@ -333,8 +398,8 @@ export function showStages(p: Plated, n: number, t: number) {
     }
   });
 }
-export const recipeFrom = (id: string, parts: string[]): Recipe => {
-  const m = matchRecipe(parts)!;
+export const recipeFrom = (id: string, parts: string[], savedSpecials: SavedSpecial[] = []): Recipe => {
+  const m = matchRecipe(parts, savedSpecials)!;
   const d = dish(id);
   return d && m.id !== id ? { ...m, dish: d, id: d.id, name: d.name, look: d.look } : m;
 };

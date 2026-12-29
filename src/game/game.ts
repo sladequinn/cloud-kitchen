@@ -7,6 +7,7 @@ import {
   caravanStock,
   dailyStampsFor,
   daytimeBanter,
+  garnishById,
   herb,
   isCaravanDay,
   isFestivalNight,
@@ -16,6 +17,7 @@ import {
   LIFETIME_STAMPS,
   LOST_ITEMS,
   nameOf,
+  NOOK_STAGES,
   offeringBlessing,
   seasonOf,
   tuber,
@@ -46,6 +48,7 @@ import { Lanterns } from '../world/lanterns';
 import { COURTYARD, groundAt, INTIHUATANA, K, KITCHEN, kitchenPoint, LEVELS, PLOTS, sAt, SKY_SPUR, SPRING, SPRING_Y, zAt, type PlotPos } from '../world/layout';
 import { CARAVAN_POS, LivingWorld, type ActiveCritter } from '../world/living';
 import { windUniform } from '../world/materials';
+import { NOOK_BOUNDS } from '../world/nook';
 import { Particles } from '../world/particles';
 import { Scenery, Spring } from '../world/scenery';
 import { Sky } from '../world/sky';
@@ -61,7 +64,7 @@ import { Player } from './player';
 import { QualityControl } from './quality';
 import { Rig, type Shot } from './rig';
 import { castNight, Service } from './service';
-import { add, fresh, load, loadSettings, owned, pantry, save, saveSettings, take, total, type CookLook, type DecorState, type GameState } from './state';
+import { add, fresh, load, loadSettings, owned, pantry, save, saveSettings, take, total, type CookLook, type DecorState, type GameState, type NookState } from './state';
 
 interface Spot {
   pos: THREE.Vector3;
@@ -132,6 +135,7 @@ export class Game implements Env {
   private steamK = 0;
   private rainK = 0;
   private spot: Spot | null = null;
+  private nookPeek = false;
   private titleHour = 19.75;
   private hadSave: boolean;
   private frames = { n: 0, t: 0 };
@@ -184,6 +188,7 @@ export class Game implements Env {
     this.ui.openSettings = () => this.openSettings();
     this.ui.openDecorate = () => this.openDecorate();
     this.ui.openWardrobe = () => this.openWardrobe();
+    this.ui.openNook = () => this.openNook();
     this.ui.onVoice = (who, idx) => this.playVoice(who, idx);
     const wake = () => void this.sound.start();
     addEventListener('pointerdown', wake);
@@ -213,6 +218,12 @@ export class Game implements Env {
     this.areas.setTextile(d.textile);
   }
 
+  private applyNook(celebrate = false) {
+    const n = this.state.nook;
+    this.kitchen.applyNook(n, celebrate);
+    this.player.nookPaved = n.stage >= 1;
+  }
+
   private applyState() {
     const s = this.state;
     this.refreshCrops();
@@ -221,6 +232,7 @@ export class Game implements Env {
     this.areas.sync(s);
     this.living.syncJars(s.critters);
     this.applyDecor();
+    this.applyNook(false);
     this.cook.applyLook(s.look);
     this.checkUnlocks(true);
     this.lanterns.rich = s.rich;
@@ -296,7 +308,7 @@ export class Game implements Env {
   }
   private checkUnlocks(silent = false) {
     const s = this.state;
-    const newly: { name: string; where: 'wardrobe' | 'kitchen' }[] = [];
+    const newly: { name: string; where: 'wardrobe' | 'kitchen' | 'nook' }[] = [];
     for (const u of allUnlockables()) {
       if (s.unlockedSeen.includes(u.key)) continue;
       if (isStyleUnlocked(u.unlock, s)) {
@@ -308,12 +320,12 @@ export class Game implements Env {
     this.play('discover');
     if (newly.length === 1) {
       const item = newly[0]!;
-      const where = item.where === 'wardrobe' ? 'Cook’s Wardrobe' : 'Decorate Kitchen';
-      this.ui.toast(`New style unlocked: ${item.name} — try it in ${where}!`, 6.5);
+      const where = item.where === 'wardrobe' ? 'Cook’s Wardrobe' : item.where === 'nook' ? 'Cook’s Nook' : 'Decorate Kitchen';
+      this.ui.toast(`New unlock: ${item.name} — place or wear it in ${where}!`, 6.5);
     } else {
       const names = newly.slice(0, 3).map((n) => n.name).join(', ');
       const more = newly.length > 3 ? ` +${newly.length - 3} more` : '';
-      this.ui.toast(`Unlocked ${newly.length} new styles (${names}${more}) — check Wardrobe & Kitchen Decor!`, 7);
+      this.ui.toast(`Unlocked ${newly.length} new styles & trophies (${names}${more}) — check Nook, Wardrobe & Decor!`, 7);
     }
   }
 
@@ -329,7 +341,21 @@ export class Game implements Env {
   openJournal() {
     if (this.activity || this.mode !== 'play') return;
     this.play('ui');
-    this.ui.journal(this.state, GUESTS.map((g) => ({ id: g.id, name: g.name, kind: g.kind, intro: g.intro, story: g.story.map((b) => `“${b.lines[b.lines.length - 1]}”`) })), () => this.ui.close());
+    this.ui.journal(
+      this.state,
+      GUESTS.map((g) => ({ id: g.id, name: g.name, kind: g.kind, intro: g.intro, story: g.story.map((b) => `“${b.lines[b.lines.length - 1]}”`) })),
+      () => this.ui.close(),
+      'Potatoes',
+      (key, name) => {
+        const sp = this.state.specials.find((x) => x.key === key);
+        if (!sp) return;
+        sp.name = name;
+        if (this.state.carrying?.specialKey === key) this.state.carrying.name = name;
+        this.play('ui', { gain: 0.7 });
+        this.ui.toast(`Renamed house special to “${name}”.`, 3.6);
+        this.saveNow();
+      },
+    );
   }
   openSettings(back?: () => void) {
     if (this.activity) return;
@@ -351,6 +377,9 @@ export class Game implements Env {
       touch: (t) => {
         this.settings.touch = t;
         this.ui.touch.setMode(t);
+      },
+      fastPrep: (b) => {
+        this.settings.fastPrep = b;
       },
       done,
       reset: () => {
@@ -425,17 +454,19 @@ export class Game implements Env {
         this.saveNow();
       });
     };
+    const nookLabel = s.nook.stage < 3 ? `Expand Cook’s Nook (Stage ${s.nook.stage}/3)` : 'Furnish Cook’s Nook';
     if (s.phase === 'day') {
       const o: { label: string; act: () => void; alt?: boolean }[] = [];
       if (s.hour < 11.4) o.push({ label: 'Doze until midday', act: until(12, 'You slept through nothing important.') });
       if (s.hour < 16.4) o.push({ label: 'Doze until the light turns gold', act: until(16.9, 'The light has gone long and yellow. The oven is ready when you are.') });
       o.push({ label: 'Sleep through to tomorrow', act: () => { close(); this.sleep(); }, alt: o.length > 0 });
-      o.push({ label: 'Not yet', act: close, alt: true });
-      this.ui.talk('The daybed', 'Four blankets, one llama hair on each. The mountain will wait.', o.slice(-3));
+      const opts = [...o.slice(-2), { label: nookLabel, act: () => { close(); this.openNook(); }, alt: true }, { label: 'Not yet', act: close, alt: true }];
+      this.ui.talk('The daybed', 'Four blankets, one llama hair on each. The mountain will wait.', opts);
     } else {
       const busy = this.service.visits.length > 0;
       this.ui.talk('The daybed', busy ? 'There is still someone at the counter. They would understand. They might even wash up.' : 'The kettle is off the heat, the fog is all the way up, and the blankets are exactly the right weight.', [
         { label: 'Sleep until morning', act: () => { close(); this.sleep(); } },
+        { label: nookLabel, act: () => { close(); this.openNook(); }, alt: true },
         { label: 'Stay up a while', act: close, alt: true },
       ]);
     }
@@ -634,7 +665,22 @@ export class Game implements Env {
       else out.push({ pos: oven, label: 'Warm your hands', act: () => this.warm(), rank: 1.2 });
     }
     const bed = kp(K.bed.x, 0.9, K.bed.z);
-    if (near(bed, 1.9)) out.push({ pos: bed, label: 'Rest', sub: s.phase === 'day' ? 'until later' : 'until morning', act: () => this.rest(), rank: 0 });
+    if (near(bed, 1.8)) out.push({ pos: bed, label: 'Rest', sub: s.phase === 'day' ? 'until later' : 'until morning', act: () => this.rest(), rank: 0.1 });
+    const nookSpot = kp(4.92, 1.15, -1.72);
+    if (near(nookSpot, 2.05)) {
+      const canExpand = s.nook.stage < 3 && s.beads >= NOOK_STAGES[s.nook.stage + 1]!.cost;
+      out.push({
+        pos: nookSpot,
+        label: 'Cook’s Nook',
+        sub: canExpand
+          ? `ready to expand to Stage ${s.nook.stage + 1}!`
+          : s.nook.stage === 0
+            ? 'expand into adobe cottage · rugs'
+            : `Stage ${s.nook.stage}/3 · rugs, shelves & trophies`,
+        act: () => this.openNook(),
+        rank: canExpand ? -0.15 : 0.25,
+      });
+    }
     const shelf = kp(0.8, 1.4, -2.35);
     if (near(shelf, 1.75)) out.push({ pos: shelf, label: 'Decorate the kitchen', sub: 'sign, textiles & cookware', act: () => this.openDecorate(), rank: 0.7 });
     const wardrobe = kp(K.wardrobe.x, 0.85, K.wardrobe.z);
@@ -934,33 +980,93 @@ export class Game implements Env {
     this.play('ui');
     const w = this.service.openOrder;
     const wants = w ? { who: w.def.name, dishes: [w.order], text: w.line } : null;
+    const matchWithSaved = (p: string[]) => matchRecipe(p, this.state.specials);
     const draw = (parts: string[]) =>
-      this.ui.cookSheet(this.state, parts, matchRecipe, wants, {
+      this.ui.cookSheet(this.state, parts, matchWithSaved, wants, {
         change: (p) => {
           this.play('ui', { gain: 0.6 });
           draw(p);
         },
         go: () => this.cookWith(parts),
         cancel: () => this.ui.close(),
+        fastPrep: this.settings.fastPrep,
+        toggleFastPrep: () => {
+          this.settings.fastPrep = !this.settings.fastPrep;
+          saveSettings(this.settings);
+          this.play('ui', { gain: 0.65 });
+          draw(parts);
+        },
       });
     draw([]);
   }
   cookWith(parts: string[]) {
-    const r = matchRecipe(parts);
+    const r = matchRecipe(parts, this.state.specials);
     if (!r || parts.some((p) => !owned(this.state, p))) return;
     const heirloom = parts.some((id) => (this.state.heirloom[id] ?? 0) > 0);
+    const prevCooks =
+      r.special && r.specialKey
+        ? (this.state.specials.find((sp) => sp.key === r.specialKey)?.cooked ?? 0)
+        : r.dish
+          ? (this.state.cookbook[r.id]?.cooked ?? 0)
+          : 0;
+    const fast = this.settings.fastPrep && prevCooks >= 3;
     for (const p of parts) take(this.state, p);
     this.larder.sync(this.state.larder);
     const warm = this.kitchen.heat;
     this.kitchen.heat = Math.max(warm, 0.55);
     this.start(
-      new Cooking(this, r, () => {
+      new Cooking(this, r, fast, (garnish, extraTags = []) => {
         const s = this.state;
-        s.carrying = { dish: r.id, name: r.name, tags: r.tags, parts: r.parts, heirloom, special: !!r.special };
-        if (r.dish && !s.dishes.includes(r.id)) {
-          s.dishes.push(r.id);
-          this.play('discover');
-          this.ui.toast(`${r.name}. New in the journal.`);
+        const gTags = garnishById(garnish)?.tags ?? [];
+        const mergedTags = [...new Set([...r.tags, ...gTags, ...extraTags])];
+        s.carrying = {
+          dish: r.id,
+          name: r.name,
+          tags: mergedTags,
+          parts: r.parts,
+          heirloom,
+          special: !!r.special,
+          specialKey: r.specialKey,
+          garnish,
+        };
+        if (r.dish) {
+          const isNew = !s.dishes.includes(r.id);
+          if (isNew) s.dishes.push(r.id);
+          const st = (s.cookbook[r.id] ??= { cooked: 0, heirloom: false, lovedBy: [] });
+          st.cooked++;
+          if (heirloom) st.heirloom = true;
+          if (isNew) {
+            this.play('discover');
+            this.ui.toast(`${r.name}. Recorded in your Cookbook.`, 5);
+          } else if (st.cooked === 3) {
+            this.play('discover');
+            this.ui.toast(`Mastered ${r.name}! Seasoned Hands prep unlocked.`, 5.5);
+          }
+        } else if (r.special && r.specialKey) {
+          const existing = s.specials.find((sp) => sp.key === r.specialKey);
+          if (existing) {
+            existing.cooked++;
+            if (heirloom) existing.heirloom = true;
+            if (garnish) existing.garnish = garnish;
+            existing.tags = [...new Set([...existing.tags, ...mergedTags])];
+            if (existing.cooked === 3) {
+              this.play('discover');
+              this.ui.toast(`Mastered ${existing.name}! Seasoned Hands prep unlocked.`, 5.5);
+            }
+          } else {
+            s.specials.push({
+              key: r.specialKey,
+              name: r.name,
+              parts: [...r.parts],
+              tags: mergedTags,
+              cooked: 1,
+              heirloom,
+              lovedBy: [],
+              garnish,
+            });
+            this.play('discover');
+            this.ui.toast(`Saved to your Cookbook: ${r.name}! Rename it in your Journal anytime.`, 6);
+          }
         }
         if (s.phase === 'day') this.kitchen.heat = 0;
         this.bumpStamp('cook');
@@ -1278,6 +1384,10 @@ export class Game implements Env {
             close(false);
             this.openDecorate();
           },
+          onOpenNook: () => {
+            close(false);
+            this.openNook();
+          },
           done: () => close(true),
         },
         tab,
@@ -1347,6 +1457,10 @@ export class Game implements Env {
             close(false);
             this.openWardrobe();
           },
+          onOpenNook: () => {
+            close(false);
+            this.openNook();
+          },
           onTabChange: (nextTab) => {
             tab = nextTab;
             frameTab(nextTab);
@@ -1354,6 +1468,141 @@ export class Game implements Env {
           done: () => close(true),
         },
         tab,
+      );
+      this.closeWith = () => close(true);
+    };
+    draw();
+  }
+
+  openNook(initialTab: 'expand' | 'rugs' | 'shelves' | 'trophies' = 'expand') {
+    if (this.activity || this.mode !== 'play') return;
+    this.play('ui');
+
+    const cx = KITCHEN.x + NOOK_BOUNDS.cx;
+    const cy = KITCHEN.y;
+    const cz = KITCHEN.z + NOOK_BOUNDS.cz;
+
+    const frameTab = (t: 'expand' | 'rugs' | 'shelves' | 'trophies') => {
+      if (t === 'expand') {
+        this.nookPeek = false;
+        this.rig.to(
+          {
+            pos: V(KITCHEN.x + 2.45, cy + 2.35, KITCHEN.z + 5.35),
+            look: V(cx + 0.05, cy + 1.15, cz - 0.25),
+            fov: 45,
+          },
+          0.95,
+        );
+      } else if (t === 'rugs') {
+        this.nookPeek = true;
+        this.rig.to(
+          {
+            pos: V(KITCHEN.x + 3.05, cy + 2.45, KITCHEN.z + 4.15),
+            look: V(cx - 0.05, cy + 0.12, cz + 0.35),
+            fov: 44,
+          },
+          0.95,
+        );
+      } else {
+        this.nookPeek = true;
+        this.rig.to(
+          {
+            pos: V(KITCHEN.x + 4.95, cy + 1.65, KITCHEN.z + 1.65),
+            look: V(cx - 0.05, cy + 1.15, KITCHEN.z - 2.08),
+            fov: 44,
+          },
+          0.95,
+        );
+      }
+    };
+
+    const close = (returnCam = true) => {
+      this.closeWith = null;
+      this.nookPeek = false;
+      this.ui.close();
+      if (returnCam) this.rig.to(null, 0.8);
+    };
+
+    let tab = initialTab;
+    let activeSlot = 0;
+    frameTab(tab);
+
+    const draw = () => {
+      this.ui.nook(
+        this.state.nook,
+        this.state,
+        {
+          onExpand: () => {
+            const s = this.state;
+            if (s.nook.stage >= 3) return;
+            const nextDef = NOOK_STAGES[s.nook.stage + 1]!;
+            if (s.beads < nextDef.cost) return;
+            s.beads -= nextDef.cost;
+            s.nook = { ...s.nook, stage: nextDef.stage };
+            this.applyNook(true);
+            this.play('blessing', { gain: 0.9 });
+            this.play('stamp', { gain: 0.75 });
+            this.par.burst(42, () => ({
+              pos: V(cx + (Math.random() - 0.5) * 1.8, cy + 0.5 + Math.random() * 1.9, cz + (Math.random() - 0.5) * 2.6),
+              spread: 0.45,
+              size: 0.048,
+              kind: 2,
+              alpha: 1,
+              life: 2.4,
+              color: Math.random() < 0.5 ? 0xffdd1a : Math.random() < 0.7 ? 0xc9682e : 0xb51932,
+              vel: V((Math.random() - 0.5) * 0.9, 0.8 + Math.random() * 0.85, (Math.random() - 0.5) * 0.9),
+              drag: 0.55,
+            }));
+            this.ui.toast(`Cook’s Nook expanded to ${nextDef.name}! ${nextDef.adds}`, 6.5);
+            this.saveNow();
+            tab = (this.ui.modal?.dataset.tab as 'expand' | 'rugs' | 'shelves' | 'trophies') ?? tab;
+            activeSlot = Number(this.ui.modal?.dataset.slot ?? activeSlot) || 0;
+            draw();
+          },
+          onChange: (next: NookState) => {
+            this.state.nook = next;
+            this.applyNook(true);
+            this.play('pluck', { gain: 0.65 });
+            const burstPos =
+              tab === 'rugs'
+                ? V(cx, cy + 0.2, cz + 0.35)
+                : V(cx, cy + 1.25, KITCHEN.z - 1.75);
+            this.par.burst(14, () => ({
+              pos: burstPos.clone(),
+              spread: 0.55,
+              size: 0.036,
+              kind: 2,
+              alpha: 1,
+              life: 1.4,
+              color: Math.random() < 0.5 ? 0xffdd1a : 0xf3e6ca,
+              vel: V((Math.random() - 0.5) * 0.6, 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.6),
+              drag: 0.65,
+            }));
+            this.saveNow();
+            tab = (this.ui.modal?.dataset.tab as 'expand' | 'rugs' | 'shelves' | 'trophies') ?? tab;
+            activeSlot = Number(this.ui.modal?.dataset.slot ?? activeSlot) || 0;
+            draw();
+          },
+          onLocked: (hint: string) => {
+            this.play('ui', { gain: 0.35 });
+            this.ui.toast(`Locked — ${hint}`, 4.5);
+          },
+          onOpenDecor: () => {
+            close(false);
+            this.openDecorate();
+          },
+          onOpenWardrobe: () => {
+            close(false);
+            this.openWardrobe();
+          },
+          onTabChange: (nextTab) => {
+            tab = nextTab;
+            frameTab(nextTab);
+          },
+          done: () => close(true),
+        },
+        tab,
+        activeSlot,
       );
       this.closeWith = () => close(true);
     };
@@ -2077,13 +2326,13 @@ export class Game implements Env {
 
   private showCarried() {
     const c = this.state.carrying;
-    const key = c ? `${c.dish}|${c.parts.join()}` : '';
+    const key = c ? `${c.dish}|${c.parts.join()}|${c.garnish ?? ''}` : '';
     if (key !== this.heldKey) {
       this.heldKey = key;
       this.held?.removeFromParent();
       this.held = null;
       if (c) {
-        const m = dishModel(recipeFrom(c.dish, c.parts));
+        const m = dishModel(recipeFrom(c.dish, c.parts, this.state.specials), c.garnish);
         showStages(m, 99, 9);
         this.held = m.root;
         m.root.position.set(0, 0.96, 0.36);
@@ -2108,7 +2357,7 @@ export class Game implements Env {
     this.sky.update(t, L);
     this.lanterns.update(dt, t, hour, L.night);
     if (s.phase !== 'day' && playing) this.kitchen.heat = damp(this.kitchen.heat, 1, 0.5, dt);
-    this.kitchen.update(dt, t, L.night, this.rig.roofBlocks(this.player.pos), this.player.pos);
+    this.kitchen.update(dt, t, L.night, this.rig.roofBlocks(this.player.pos) || this.nookPeek, this.player.pos);
     this.areas.update(dt, t, L.night, s.fireStoked, this.par);
     this.living.update(dt, t, L.night, isFestivalNight(s.day), isCaravanDay(s.day), s.phase === 'day' ? 'day' : 'evening');
     this.lanterns.setKitchenGlow(L.night, this.kitchen.heat * (0.25 + L.night * 0.75));

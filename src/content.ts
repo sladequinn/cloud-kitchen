@@ -130,8 +130,26 @@ export const HERBS: Herb[] = [
   { id: 'sal-rosada', name: 'Sal Rosada', note: 'Sun-evaporated pink mountain salt raked from the mineral pools below the hot spring.', tags: ['savory', 'bright', 'bold', 'rare'], plant: 'daisy', leaf: '#f2c4c0', flower: '#ffe4df', forage: true },
 ];
 
-export type StepKind = 'peel' | 'chop' | 'stir' | 'oven' | 'plate' | 'pour';
+export type StepKind = 'peel' | 'chop' | 'batan' | 'skillet' | 'stir' | 'oven' | 'plate' | 'pour';
 export type DishStyle = 'sauced' | 'stew' | 'layers' | 'roast' | 'rings' | 'cup' | 'medley' | 'croquette' | 'corn';
+
+export interface GarnishDef {
+  id: 'salt' | 'huacatay' | 'spice';
+  name: string;
+  short: string;
+  note: string;
+  color: string;
+  hex: number;
+  tags: string[];
+}
+
+export const GARNISHES: GarnishDef[] = [
+  { id: 'salt', name: 'Sal Rosada Crystals', short: 'Pink Salt', note: 'Sparkling mineral crunch from the salt pans.', color: '#f4c0b8', hex: 0xffcfd6, tags: ['savory', 'bright'] },
+  { id: 'huacatay', name: 'Huacatay Herb Oil', short: 'Herb Drizzle', note: 'Fragrant black-mint droplets & fresh leaf.', color: '#58963c', hex: 0x62b444, tags: ['herbal', 'fresh'] },
+  { id: 'spice', name: 'Toasted Ají & Spice', short: 'Warm Spice', note: 'Smoky golden-ochre warmth over the steam.', color: '#d87b2e', hex: 0xf4ae44, tags: ['warm', 'peppery'] },
+];
+export const garnishById = (id?: string) => GARNISHES.find((g) => g.id === id);
+
 export interface Dish {
   id: string;
   name: string;
@@ -143,20 +161,25 @@ export interface Dish {
   look: { style: DishStyle; sauce: string; garnish: string };
 }
 export const DISHES: Dish[] = [
-  { id: 'papa-huancaina', name: 'Papa a la huancaína', blurb: 'Yellow potatoes under a silky ají amarillo and cheese sauce.', wants: [['amarilla', 'peruanita']], steps: ['peel', 'chop', 'stir', 'plate'], tags: ['creamy', 'yellow', 'warm', 'golden', 'savory'], look: { style: 'sauced', sauce: '#f2b632', garnish: '#3c2a3a' } },
-  { id: 'ocopa', name: 'Ocopa', blurb: 'Potatoes in a green cloak of huacatay and toasted peanuts.', wants: [['peruanita', 'amarilla', 'huayro'], ['huacatay']], steps: ['chop', 'stir', 'plate'], tags: ['herbal', 'nutty', 'bold', 'savory', 'homely'], look: { style: 'sauced', sauce: '#8f9d3c', garnish: '#f4e4c4' } },
+  { id: 'papa-huancaina', name: 'Papa a la huancaína', blurb: 'Yellow potatoes under a silky stone-ground ají amarillo and cheese sauce.', wants: [['amarilla', 'peruanita']], steps: ['peel', 'chop', 'batan', 'plate'], tags: ['creamy', 'yellow', 'warm', 'golden', 'savory'], look: { style: 'sauced', sauce: '#f2b632', garnish: '#3c2a3a' } },
+  { id: 'ocopa', name: 'Ocopa', blurb: 'Potatoes in a green cloak of batán-ground huacatay and toasted peanuts.', wants: [['peruanita', 'amarilla', 'huayro'], ['huacatay']], steps: ['chop', 'batan', 'plate'], tags: ['herbal', 'nutty', 'bold', 'savory', 'homely'], look: { style: 'sauced', sauce: '#8f9d3c', garnish: '#f4e4c4' } },
   { id: 'causa', name: 'Causa', blurb: 'Cool layers of whipped potato, lime and avocado, stacked like a sunset.', wants: [['amarilla'], ['puma-maki', 'peruanita', 'camote', 'queqorani', 'qachun-waqachi']], steps: ['peel', 'stir', 'plate'], tags: ['bright', 'creamy', 'tangy', 'layered', 'fresh', 'light', 'cold'], look: { style: 'layers', sauce: '#f6cd3e', garnish: '#a8c457' } },
   { id: 'papa-rellena', name: 'Papa rellena', blurb: 'Crisp golden potato croquettes stuffed with seasoned highland filling and criolla onion.', wants: [['amarilla', 'peruanita', 'huayro'], ['olluco', 'choclo', 'oca-dulce']], steps: ['peel', 'stir', 'oven', 'plate'], tags: ['crispy', 'warm', 'savory', 'hearty', 'golden'], look: { style: 'croquette', sauce: '#c76e2a', garnish: '#c43e54' } },
   { id: 'locro', name: 'Locro', blurb: 'Squash and potato stew, thick enough to lean on.', wants: [['huayro', 'peruanita', 'amarilla'], ['huayro', 'camote', 'mashua', 'puma-maki']], steps: ['peel', 'chop', 'stir', 'plate'], tags: ['hearty', 'warm', 'earthy', 'brothy', 'mild', 'steaming', 'homely'], look: { style: 'stew', sauce: '#e08c2a', garnish: '#f6ecc8' } },
   { id: 'huatia', name: 'Huatia', blurb: 'Whole tubers baked under hot earth and clay, broken open by hand.', wants: [['*'], ['*'], ['muna', 'huacatay', '*']], steps: ['oven', 'plate'], tags: ['smoky', 'earthy', 'hearty', 'wild', 'shared', 'surprising'], look: { style: 'roast', sauce: '#6b4a2e', garnish: '#6f9a5c' } },
-  { id: 'olluquito', name: 'Olluquito', blurb: 'Matchstick ollucos tossed bright and quick in the pan.', wants: [['olluco']], steps: ['chop', 'stir', 'plate'], tags: ['crisp', 'bright', 'warm', 'savory', 'stringy', 'fresh'], look: { style: 'medley', sauce: '#e2c24a', garnish: '#4f8a3c' } },
-  { id: 'picante-de-papa', name: 'Picante de papa', blurb: 'Potatoes in a brick-red panca pepper sauce, more warm than fierce.', wants: [['huayro', 'puma-maki', 'qachun-waqachi'], ['mashua', 'huayro', 'oca']], steps: ['peel', 'chop', 'stir', 'plate'], tags: ['peppery', 'warm', 'bold', 'spicy', 'hot', 'hearty'], look: { style: 'sauced', sauce: '#b8432a', garnish: '#e8d9a8' } },
+  { id: 'olluquito', name: 'Olluquito', blurb: 'Matchstick ollucos tossed bright and sizzling over hot embers.', wants: [['olluco']], steps: ['chop', 'skillet', 'plate'], tags: ['crisp', 'bright', 'warm', 'savory', 'stringy', 'fresh'], look: { style: 'medley', sauce: '#e2c24a', garnish: '#4f8a3c' } },
+  { id: 'salteado-andino', name: 'Salteado andino', blurb: 'Blistered highland tubers tossed quick in an iron skillet until crisp at the edges.', wants: [['olluco', 'oca'], ['camote', 'mashua', 'peruanita']], steps: ['chop', 'skillet', 'plate'], tags: ['crispy', 'bright', 'warm', 'savory', 'smoky'], look: { style: 'medley', sauce: '#c9682e', garnish: '#6f9a5c' } },
+  { id: 'papas-al-batan', name: 'Papas al batán', blurb: 'Hearth-seared ridge potatoes cloaked in stone-ground herb & pink salt salsa.', wants: [['huayro', 'peruanita', 'puma-maki', 'queqorani'], ['huacatay', 'muna'], ['sal-rosada']], steps: ['chop', 'batan', 'skillet', 'plate'], tags: ['herbal', 'savory', 'bold', 'warm', 'bright'], look: { style: 'sauced', sauce: '#5e8a38', garnish: '#f5c5c0' } },
+  { id: 'salsa-verde-queso', name: 'Papas con salsa verde', blurb: 'Tender steamed potatoes crowned with fragrant stone-ground black mint & citrus crema.', wants: [['*'], ['huacatay'], ['hierba-luisa', 'manzanilla']], steps: ['batan', 'plate'], tags: ['herbal', 'bright', 'fresh', 'creamy', 'light'], look: { style: 'sauced', sauce: '#4e7f3a', garnish: '#faf2d8' } },
+  { id: 'picante-de-papa', name: 'Picante de papa', blurb: 'Potatoes in a brick-red panca pepper sauce crushed on stone, more warm than fierce.', wants: [['huayro', 'puma-maki', 'qachun-waqachi'], ['mashua', 'huayro', 'oca']], steps: ['peel', 'chop', 'batan', 'stir', 'plate'], tags: ['peppery', 'warm', 'bold', 'spicy', 'hot', 'hearty'], look: { style: 'sauced', sauce: '#b8432a', garnish: '#e8d9a8' } },
   { id: 'picarones', name: 'Picarones', blurb: 'Sweet potato rings, crisp outside, with dark cane syrup.', wants: [['camote']], steps: ['peel', 'stir', 'oven', 'plate'], tags: ['sweet', 'warm', 'orange', 'crispy', 'surprising'], look: { style: 'rings', sauce: '#6d2f12', garnish: '#d98a34' } },
   { id: 'mazamorra-de-oca', name: 'Mazamorra de oca', blurb: 'Velvety golden pudding coaxed from sun-sweetened oca and spice.', wants: [['oca-dulce']], steps: ['chop', 'stir', 'plate'], tags: ['sweet', 'warm', 'golden', 'creamy', 'bright'], look: { style: 'stew', sauce: '#e7a436', garnish: '#7a2c48' } },
-  { id: 'mazamorra-de-lucuma', name: 'Crema de lúcuma', blurb: 'Maple-sweet golden lúcuma custard whipped over warm highland tubers.', wants: [['lucuma'], ['camote', 'oca-dulce', 'amarilla', '*']], steps: ['chop', 'stir', 'plate'], tags: ['sweet', 'creamy', 'golden', 'warm', 'rare'], look: { style: 'layers', sauce: '#eb9d2e', garnish: '#f8e6b4' } },
+  { id: 'mazamorra-morada', name: 'Mazamorra morada', blurb: 'Deep violet highland purple-corn pudding sweetened with orchard fruit and spice.', wants: [['maiz-morado'], ['oca-dulce', 'camote', 'lucuma']], steps: ['chop', 'stir', 'plate'], tags: ['sweet', 'floral', 'warm', 'bold', 'creamy'], look: { style: 'stew', sauce: '#5e194c', garnish: '#f3d58a' } },
+  { id: 'mazamorra-de-lucuma', name: 'Crema de lúcuma', blurb: 'Maple-sweet golden lúcuma crushed on stone and whipped over warm highland tubers.', wants: [['lucuma'], ['camote', 'oca-dulce', 'amarilla', '*']], steps: ['chop', 'batan', 'stir', 'plate'], tags: ['sweet', 'creamy', 'golden', 'warm', 'rare'], look: { style: 'layers', sauce: '#eb9d2e', garnish: '#f8e6b4' } },
   { id: 'papa-a-la-sal', name: 'Papas a la sal rosada', blurb: 'Crisp-skinned mountain potatoes roasted in sparkling pink mineral salt.', wants: [['*'], ['sal-rosada']], steps: ['oven', 'plate'], tags: ['savory', 'crispy', 'bright', 'earthy', 'warm'], look: { style: 'roast', sauce: '#d9988c', garnish: '#f8d6cf' } },
   { id: 'sopa-de-chuno', name: 'Sopa de chuño', blurb: 'Silky ivory mountain soup made from frost-cured chuño and fresh herbs.', wants: [['chuno']], steps: ['chop', 'stir', 'plate'], tags: ['earthy', 'hearty', 'brothy', 'steaming', 'homely'], look: { style: 'stew', sauce: '#dfd5be', garnish: '#4f7a38' } },
   { id: 'choclo-con-queso', name: 'Choclo con queso', blurb: 'Plump rounds of warm Andean choclo beside slabs of fresh highland cheese.', wants: [['choclo']], steps: ['oven', 'plate'], tags: ['sweet', 'warm', 'golden', 'creamy', 'fresh'], look: { style: 'corn', sauce: '#f5d24e', garnish: '#faf6eb' } },
+  { id: 'humitas-de-choclo', name: 'Humitas de choclo', blurb: 'Stone-ground sweet choclo cakes baked fragrant with mountain herbs.', wants: [['choclo'], ['huacatay', 'muna', 'sal-rosada']], steps: ['batan', 'oven', 'plate'], tags: ['sweet', 'warm', 'golden', 'herbal', 'homely'], look: { style: 'corn', sauce: '#e8c44a', garnish: '#6f9a5c' } },
   { id: 'chicha-morada', name: 'Chicha morada', blurb: 'Spiced purple highland corn nectar, bright with citrus and cinnamon.', wants: [['maiz-morado']], steps: ['stir', 'pour'], tags: ['sweet', 'floral', 'bright', 'bold', 'cold', 'fresh'], look: { style: 'cup', sauce: '#561844', garnish: '#c9e05a' } },
   { id: 'mate-de-muna', name: 'Mate de muña', blurb: 'Hot mountain mint tea.', wants: [['muna']], steps: ['pour'], tags: ['minty', 'calm', 'tea', 'herbal', 'steaming', 'quiet', 'hot'], look: { style: 'cup', sauce: '#9caa4c', garnish: '#6f9a5c' } },
   { id: 'te-hierba-luisa', name: 'Té de hierba luisa', blurb: 'Lemongrass tea, clear as a bell.', wants: [['hierba-luisa']], steps: ['pour'], tags: ['citrus', 'bright', 'tea', 'light', 'steaming', 'herbal'], look: { style: 'cup', sauce: '#d8c65a', garnish: '#93b558' } },
@@ -183,6 +206,11 @@ export type UnlockRule =
   | { kind: 'heirloom'; count: number }
   | { kind: 'served'; count: number }
   | { kind: 'bonds'; count: number }
+  | { kind: 'critters'; count: number }
+  | { kind: 'crest' }
+  | { kind: 'favors'; count: number }
+  | { kind: 'letters'; count: number }
+  | { kind: 'cookbook'; count: number }
   | { kind: 'trader'; id: string };
 
 export interface DecorOption {
@@ -190,6 +218,7 @@ export interface DecorOption {
   name: string;
   note: string;
   swatch: string;
+  rare?: boolean;
   unlock?: UnlockRule;
 }
 
@@ -315,10 +344,15 @@ const SPIRIT_IDS = new Set(['huchuy', 'ukuku', 'muki', 'amaru', 'apacheta', 'phu
 export interface UnlockProgressState {
   met: Record<string, number>;
   dishes: string[];
+  specials?: { key: string }[];
   found: string[];
   heirloom: Record<string, number>;
   bonds: Record<string, number>;
   boughtStyles?: string[];
+  critters?: Record<string, { count: number; bestCm: number }>;
+  crestDay?: number;
+  favorsDone?: number;
+  lettersSent?: number;
 }
 
 export function isStyleUnlocked(rule: UnlockRule | undefined, s: UnlockProgressState): boolean {
@@ -330,10 +364,15 @@ export function isStyleUnlocked(rule: UnlockRule | undefined, s: UnlockProgressS
     return totalSpirits >= rule.visits;
   }
   if (rule.kind === 'dishes') return s.dishes.length >= rule.count;
+  if (rule.kind === 'cookbook') return s.dishes.length + (s.specials?.length ?? 0) >= rule.count;
   if (rule.kind === 'found') return s.found.length >= rule.count;
   if (rule.kind === 'heirloom') return Object.values(s.heirloom).reduce((a, b) => a + b, 0) >= rule.count;
   if (rule.kind === 'served') return Object.values(s.met).reduce((a, b) => a + b, 0) >= rule.count;
   if (rule.kind === 'bonds') return Object.values(s.bonds).reduce((a, b) => a + b, 0) >= rule.count;
+  if (rule.kind === 'critters') return Object.keys(s.critters ?? {}).length >= rule.count;
+  if (rule.kind === 'crest') return (s.crestDay ?? 0) > 0;
+  if (rule.kind === 'favors') return (s.favorsDone ?? 0) >= rule.count;
+  if (rule.kind === 'letters') return (s.lettersSent ?? 0) >= rule.count;
   return true;
 }
 
@@ -345,11 +384,28 @@ export function unlockHint(rule: UnlockRule, s: UnlockProgressState): string {
   }
   if (rule.kind === 'spirit') return 'Serve any mountain spirit once';
   if (rule.kind === 'dishes') return `Cook ${rule.count} different dishes (${s.dishes.length}/${rule.count})`;
+  if (rule.kind === 'cookbook') {
+    const have = s.dishes.length + (s.specials?.length ?? 0);
+    return `Record ${rule.count} dishes & Chef’s Specials in your Cookbook (${have}/${rule.count})`;
+  }
   if (rule.kind === 'found') return `Discover ${rule.count} ingredients (${s.found.length}/${rule.count})`;
   if (rule.kind === 'heirloom') return 'Harvest an heirloom crop on its home terrace';
   if (rule.kind === 'served') {
     const have = Object.values(s.met).reduce((a, b) => a + b, 0);
     return `Serve ${rule.count} guests (${have}/${rule.count})`;
+  }
+  if (rule.kind === 'critters') {
+    const have = Object.keys(s.critters ?? {}).length;
+    return `Catch ${rule.count} critter species (${have}/${rule.count})`;
+  }
+  if (rule.kind === 'crest') return 'Attune to the summit Intihuatana Sun-Stone';
+  if (rule.kind === 'favors') {
+    const have = s.favorsDone ?? 0;
+    return `Complete ${rule.count} daytime neighbor favor${rule.count === 1 ? '' : 's'} (${have}/${rule.count})`;
+  }
+  if (rule.kind === 'letters') {
+    const have = s.lettersSent ?? 0;
+    return `Mail ${rule.count} gift letter${rule.count === 1 ? '' : 's'} at Cloud-Gate postbox (${have}/${rule.count})`;
   }
   const have = Object.values(s.bonds).reduce((a, b) => a + b, 0);
   return `Feed animals ${rule.count} treats (${have}/${rule.count})`;
@@ -358,7 +414,7 @@ export function unlockHint(rule: UnlockRule, s: UnlockProgressState): string {
 export interface UnlockableEntry {
   key: string;
   name: string;
-  where: 'wardrobe' | 'kitchen';
+  where: 'wardrobe' | 'kitchen' | 'nook';
   unlock: UnlockRule;
 }
 
@@ -369,6 +425,15 @@ export function allUnlockables(): UnlockableEntry[] {
   }
   for (const [cat, list] of Object.entries(DECOR_CATALOG)) {
     for (const opt of list) if (opt.unlock) out.push({ key: `decor:${cat}:${opt.id}`, name: opt.name, where: 'kitchen', unlock: opt.unlock });
+  }
+  for (const opt of NOOK_RUGS) {
+    if (opt.unlock) out.push({ key: `nook:rug:${opt.id}`, name: opt.name, where: 'nook', unlock: opt.unlock });
+  }
+  for (const opt of NOOK_SHELVES) {
+    if (opt.unlock) out.push({ key: `nook:shelf:${opt.id}`, name: opt.name, where: 'nook', unlock: opt.unlock });
+  }
+  for (const t of NOOK_TROPHIES) {
+    if (t.unlock) out.push({ key: `nook:trophy:${t.id}`, name: t.name, where: 'nook', unlock: t.unlock });
   }
   return out;
 }
@@ -568,6 +633,8 @@ export interface LifetimeStampDef {
     boughtStyles: string[];
     met: Record<string, number>;
     found: string[];
+    dishes?: string[];
+    specials?: { key: string }[];
   }) => [number, number];
 }
 
@@ -627,6 +694,13 @@ export const LIFETIME_STAMPS: LifetimeStampDef[] = [
     note: 'Serve 4 evening guests at the cloud kitchen.',
     beads: 6,
     progress: (s) => [Math.min(4, Object.values(s.met).reduce((a, b) => a + b, 0)), 4],
+  },
+  {
+    id: 'cookbook-5',
+    title: 'Signature Cookbook',
+    note: 'Record 5 classic dishes and Chef’s Specials in your personal Cookbook.',
+    beads: 7,
+    progress: (s) => [Math.min(5, (s.dishes?.length ?? 0) + (s.specials?.length ?? 0)), 5],
   },
 ];
 
@@ -791,4 +865,164 @@ export const dish = (id: string) => DISHES.find((d) => d.id === id);
 export const isTuber = (id: string) => TUBERS.some((t) => t.id === id);
 export const isGrowableTuber = (id: string) => TUBERS.some((t) => t.id === id && !t.processed);
 export const nameOf = (id: string) => tuber(id)?.name ?? herb(id)?.name ?? dish(id)?.name ?? id;
+
+// ---- Expandable Cook's Nook (Stages, Rugs, Shelves & Milestone Trophies) ----
+
+export interface NookStageDef {
+  stage: 0 | 1 | 2 | 3;
+  name: string;
+  tagline: string;
+  cost: number;
+  slots: number;
+  adds: string;
+}
+
+export const NOOK_STAGES: NookStageDef[] = [
+  {
+    stage: 0,
+    name: 'Open Daybed Corner',
+    tagline: 'Blankets in the mountain breeze beside the kitchen deck.',
+    cost: 0,
+    slots: 0,
+    adds: 'Woven floor rugs ready to lay right beneath the daybed.',
+  },
+  {
+    stage: 1,
+    name: 'Sun-Dried Adobe Alcove',
+    tagline: 'Flagstone patio, curved terracotta adobe wall & cedar reed trellis.',
+    cost: 4,
+    slots: 2,
+    adds: 'Unlocks wall shelf arrangements & 2 trophy display pedestals.',
+  },
+  {
+    stage: 2,
+    name: 'Open-Air Adobe Cottage',
+    tagline: 'Arched breeze window, pitched terracotta-tile roof & warm hanging lantern.',
+    cost: 8,
+    slots: 4,
+    adds: 'Adds window cantuta box, plush bolsters & 2 upper trophy brackets (4 total).',
+  },
+  {
+    stage: 3,
+    name: 'Cloud-Terrace Sanctuary',
+    tagline: 'Carved chakana gable, star-tile skylight, sconces & sanctuary credenza.',
+    cost: 14,
+    slots: 5,
+    adds: 'Adds Torito roof guardians, hanging herb baskets & the 5th centerpiece pedestal.',
+  },
+];
+
+export const nookSlotsForStage = (stage: number) => NOOK_STAGES[Math.max(0, Math.min(3, stage))]!.slots;
+
+export const NOOK_RUGS: DecorOption[] = [
+  { id: 'cochineal', name: 'Cochineal Warp Rug', note: 'Hand-loomed Andean cochineal red with ochre diamonds and knotted fringes.', swatch: '#b51932' },
+  { id: 'indigo', name: 'Glacial Indigo Loom', note: 'Deep twilight indigo weave shot with unbleached cream stripes.', swatch: '#233a6b' },
+  { id: 'ochre', name: 'Terracotta Sun-Runner', note: 'Warm earth-dyed ochre and obsidian stepped-fret geometry.', swatch: '#c9682e' },
+  { id: 'alpaca', name: 'Plush Alpaca Fleece', note: 'Cloud-soft carded cream wool pelt with scalloped fleece borders.', swatch: '#efe2c4', unlock: { kind: 'bonds', count: 2 } },
+  { id: 'sunweave', name: 'Intihuatana Star-Weave', note: 'Rare obsidian ceremonial weave threaded in electric gold & acid purple.', swatch: '#b026ff', rare: true, unlock: { kind: 'crest' } },
+  { id: 'none', name: 'Bare Flagstone', note: 'Let the sun-warmed stone and terracotta floor breathe.', swatch: '#7c766c' },
+];
+
+export const NOOK_SHELVES: DecorOption[] = [
+  { id: 'crocks', name: 'Potter’s Earthenware', note: 'Glazed terracotta amphorae, indigo slip bowls & carved cedar mortar.', swatch: '#c9682e' },
+  { id: 'apothecary', name: 'Highland Apothecary', note: 'Cobalt & amber herb bottles, dried muña bundles & spice tins.', swatch: '#233a6b' },
+  { id: 'botanical', name: 'Cantuta & Moss Pots', note: 'Trailing clay planters, scarlet mountain bells & pressed botanicals.', swatch: '#b51932', unlock: { kind: 'found', count: 5 } },
+  { id: 'celestial', name: 'Star-Chart & Scrolls', note: 'Rare woven star maps, brass astrolabe & electric-gold prism candle.', swatch: '#b026ff', rare: true, unlock: { kind: 'spirit', visits: 1 } },
+  { id: 'none', name: 'Clean Cedar Ledge', note: 'Bare hand-planed cedar planks so your trophies take center stage.', swatch: '#7a5233' },
+];
+
+export interface NookTrophyDef extends DecorOption {
+  /** Short category tag shown on trophy cards. */
+  kind: string;
+}
+
+export const NOOK_TROPHIES: NookTrophyDef[] = [
+  {
+    id: 'ridge-cairn',
+    name: 'Cook’s Miniature Apacheta',
+    kind: 'Keepsake',
+    note: 'Stacked basalt river pebbles tied with cochineal yarn from your first morning.',
+    swatch: '#5a6275',
+  },
+  {
+    id: 'heirloom-potato',
+    name: 'Gilded Heirloom Tuber',
+    kind: 'Rare Harvest',
+    note: 'A knobby heirloom potato cast in electric gold upon an obsidian plinth.',
+    swatch: '#ffdd1a',
+    rare: true,
+    unlock: { kind: 'heirloom', count: 1 },
+  },
+  {
+    id: 'first-dish',
+    name: 'Hammered Copper Cauldron',
+    kind: 'Culinary',
+    note: 'Miniature burnished copper cooking pot honoring your first signature dishes.',
+    swatch: '#c9682e',
+    unlock: { kind: 'dishes', count: 2 },
+  },
+  {
+    id: 'critter-dome',
+    name: 'Starlight Moth Cloche',
+    kind: 'Rare Naturalist',
+    note: 'Blown-glass dome cradling a luminous acid-purple & electric-gold highland moth.',
+    swatch: '#b026ff',
+    rare: true,
+    unlock: { kind: 'critters', count: 2 },
+  },
+  {
+    id: 'spirit-mask',
+    name: 'Mask of Apu Huch’uy',
+    kind: 'Rare Spirit Relic',
+    note: 'Carved obsidian mountain mask inlaid with electric gold rays and violet eyes.',
+    swatch: '#b026ff',
+    rare: true,
+    unlock: { kind: 'spirit', visits: 1 },
+  },
+  {
+    id: 'sun-orrery',
+    name: 'Intihuatana Star Orrery',
+    kind: 'Rare Celestial',
+    note: 'Spinning electric-gold armillary rings orbiting a glowing acid-purple star crystal.',
+    swatch: '#ffdd1a',
+    rare: true,
+    unlock: { kind: 'crest' },
+  },
+  {
+    id: 'animal-bell',
+    name: 'Herdmaster’s Llama Bell',
+    kind: 'Pastoral',
+    note: 'Cast highland brass trail bell hung from a carved cedar yoke with crimson tassels.',
+    swatch: '#d6a03c',
+    unlock: { kind: 'bonds', count: 3 },
+  },
+  {
+    id: 'valley-seal',
+    name: 'Wax-Sealed Valley Scroll',
+    kind: 'Correspondence',
+    note: 'Rolled valley dispatches stamped in cochineal wax beside a brass inkwell.',
+    swatch: '#b51932',
+    unlock: { kind: 'letters', count: 1 },
+  },
+  {
+    id: 'neighbor-loom',
+    name: 'Weaver’s Ceremonial Loom',
+    kind: 'Craft',
+    note: 'Miniature Andean frame loom strung with cochineal, ochre, and indigo warp yarn.',
+    swatch: '#233a6b',
+    unlock: { kind: 'favors', count: 1 },
+  },
+  {
+    id: 'golden-batan',
+    name: 'Grand Chef’s Batán & Ledger',
+    kind: 'Rare Culinary',
+    note: 'Carved obsidian grinding stone beside a recipe ledger bound in electric gold & violet silk.',
+    swatch: '#ffdd1a',
+    rare: true,
+    unlock: { kind: 'cookbook', count: 5 },
+  },
+];
+
+export const nookTrophyById = (id: string) => NOOK_TROPHIES.find((t) => t.id === id);
+
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { angleDelta, clamp, damp, easeInOut } from '../core/math';
 import { type Input } from '../core/input';
 import { groundAt, KITCHEN, onDeck } from '../world/layout';
+import { NOOK_BOUNDS, onNook } from '../world/nook';
 
 export interface Shot {
   pos: THREE.Vector3;
@@ -119,17 +120,22 @@ export class Rig {
     cam.updateMatrixWorld();
   }
 
-  /** True only while following the cook on the kitchen floor with roof, rafters or sign in the way. */
+  /** True while following the cook under the kitchen or Cook's Nook roof when rafters or tiles block the view. */
   roofBlocks(player: THREE.Vector3): boolean {
-    if (this.shot || !onDeck(player.x, player.z)) return false;
+    if (this.shot) return false;
+    const inKitchen = onDeck(player.x, player.z);
+    const inNook = onNook(player.x, player.z);
+    if (!inKitchen && !inNook) return false;
     const c = this.camera.position;
     const run = KITCHEN.d / 2 + 0.95;
     for (let i = 0; i < 12; i++) {
       const k = i / 12;
       const x = c.x + (player.x - c.x) * k - KITCHEN.x;
       const y = c.y + (player.y + 1.2 - c.y) * k - KITCHEN.y;
-      const z = Math.abs(c.z + (player.z - c.z) * k - KITCHEN.z);
-      if (Math.abs(x) < KITCHEN.w / 2 + 0.6 && z < run && y > Math.min(1.75, 3.7 - (z / run) * 1.66)) return true;
+      const zRaw = c.z + (player.z - c.z) * k - KITCHEN.z;
+      const z = Math.abs(zRaw);
+      if (inKitchen && Math.abs(x) < KITCHEN.w / 2 + 0.6 && z < run && y > Math.min(1.75, 3.7 - (z / run) * 1.66)) return true;
+      if (inNook && x >= NOOK_BOUNDS.x0 - 0.3 && x <= NOOK_BOUNDS.x1 + 0.5 && zRaw >= NOOK_BOUNDS.z0 - 0.35 && zRaw <= NOOK_BOUNDS.z1 + 0.4 && y > 2.25) return true;
     }
     return false;
   }

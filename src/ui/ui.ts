@@ -7,6 +7,7 @@ import {
   dailyStampsFor,
   DECOR_CATALOG,
   DISHES,
+  garnishById,
   HERBS,
   isCaravanDay,
   isFestivalNight,
@@ -15,6 +16,12 @@ import {
   isTuber,
   LIFETIME_STAMPS,
   nameOf,
+  NOOK_RUGS,
+  NOOK_SHELVES,
+  NOOK_STAGES,
+  NOOK_TROPHIES,
+  nookSlotsForStage,
+  nookTrophyById,
   seasonOf,
   TUBERS,
   tuber,
@@ -25,8 +32,20 @@ import {
   type DecorCategory,
   type DecorOption,
   type Dish,
+  type StepKind,
 } from '../content';
-import { type CookLook, type DecorState, type GameState, pantry, type Quality, type Settings, type TouchMode } from '../game/state';
+import {
+  type CookLook,
+  type DecorState,
+  type GameState,
+  type NookRugId,
+  type NookShelfId,
+  type NookState,
+  pantry,
+  type Quality,
+  type Settings,
+  type TouchMode,
+} from '../game/state';
 import { PLOTS } from '../world/layout';
 import type * as THREE from 'three';
 import { TouchControls } from './touch';
@@ -92,6 +111,7 @@ export class UI {
   openSettings: () => void = () => {};
   openDecorate: () => void = () => {};
   openWardrobe: () => void = () => {};
+  openNook: () => void = () => {};
   onVoice: ((who: string, idx: number) => void) | null = null;
 
   constructor(root: HTMLElement) {
@@ -192,16 +212,64 @@ export class UI {
     }, seconds * 1000);
   }
 
-  tool(t: { title: string; hint: string; progress?: number } | null) {
+  tool(
+    t: {
+      title: string;
+      hint: string;
+      progress?: number;
+      steps?: { labels: string[]; index: number };
+      choices?: { label: string; sub?: string; key?: string; color?: string; act: () => void }[];
+    } | null,
+  ) {
     if (!t) {
       this.toolEl.classList.add('hide');
       this.toolKey = '';
       return;
     }
-    const k = `${t.title}|${t.hint}|${t.progress === undefined}`;
+    const cKey = t.choices ? t.choices.map((c) => `${c.label}:${c.sub ?? ''}`).join(',') : '';
+    const sKey = t.steps ? `${t.steps.index}/${t.steps.labels.join(',')}` : '';
+    const k = `${t.title}|${t.hint}|${t.progress === undefined}|${cKey}|${sKey}`;
     if (k !== this.toolKey) {
       this.toolKey = k;
-      this.toolEl.replaceChildren(h('div', 't', t.title), h('div', 'h', t.hint), ...(t.progress === undefined ? [] : [h('div', 'bar', h('i'))]));
+      const kids: HTMLElement[] = [];
+      if (t.steps && t.steps.labels.length > 1) {
+        kids.push(
+          h(
+            'div',
+            'tool-steps',
+            ...t.steps.labels.map((lbl, idx) =>
+              h(
+                'span',
+                `tool-step${idx < t.steps!.index ? ' done' : idx === t.steps!.index ? ' cur' : ''}`,
+                idx < t.steps!.index ? `✓ ${lbl}` : `${idx + 1}. ${lbl}`,
+              ),
+            ),
+          ),
+        );
+      }
+      kids.push(h('div', 't', t.title), h('div', 'h', t.hint));
+      if (t.choices?.length) {
+        kids.push(
+          h(
+            'div',
+            'tool-choices',
+            ...t.choices.map((c) => {
+              const b = button('tool-choice', '', c.act, c.key);
+              const textWrap = h('span', 'choice-copy', h('b', '', c.label), c.sub ? h('small', '', c.sub) : null);
+              if (c.color) {
+                const dot = h('span', 'choice-dot');
+                dot.style.background = c.color;
+                b.prepend(dot, textWrap);
+              } else {
+                b.prepend(textWrap);
+              }
+              return b;
+            }),
+          ),
+        );
+      }
+      if (t.progress !== undefined) kids.push(h('div', 'bar', h('i')));
+      this.toolEl.replaceChildren(...kids);
     }
     const bar = this.toolEl.querySelector<HTMLElement>('.bar i');
     if (bar) bar.style.width = `${Math.round(Math.min(1, t.progress ?? 0) * 100)}%`;
@@ -317,7 +385,7 @@ export class UI {
   ): HTMLElement {
     const unlocked = isStyleUnlocked(opt.unlock, s);
     const hint = !unlocked && opt.unlock ? unlockHint(opt.unlock, s) : '';
-    const b = button(`decor-btn${active ? ' sel' : ''}${unlocked ? '' : ' locked'}`, '', () => {
+    const b = button(`decor-btn${active ? ' sel' : ''}${unlocked ? '' : ' locked'}${opt.rare ? ' rare' : ''}`, '', () => {
       if (unlocked) onPick();
       else onLocked(hint);
     });
@@ -331,7 +399,7 @@ export class UI {
       h(
         'span',
         'decor-copy',
-        h('b', '', opt.name),
+        h('b', '', opt.name, opt.rare ? h('span', 'rare-mark', '★') : null),
         unlocked ? h('small', '', opt.note) : h('small', 'lock-hint', hint),
       ),
     );
@@ -346,6 +414,7 @@ export class UI {
       onTurn: () => void;
       onLocked: (hint: string) => void;
       onOpenDecor: () => void;
+      onOpenNook?: () => void;
       done: () => void;
     },
     tab: 'face' | 'hat' | 'attire' = 'attire',
@@ -421,7 +490,8 @@ export class UI {
           'div',
           'style-actions',
           button('btn alt compact', '↺ Turn', opts.onTurn),
-          button('btn alt compact', 'Kitchen Decor', opts.onOpenDecor),
+          opts.onOpenNook ? button('btn alt compact', 'Nook', opts.onOpenNook) : null,
+          button('btn alt compact', 'Decor', opts.onOpenDecor),
           button('btn compact', 'Done', opts.done, 'Esc'),
         ),
       ),
@@ -442,6 +512,7 @@ export class UI {
       onNameChange: (name: string) => void;
       onLocked: (hint: string) => void;
       onOpenWardrobe: () => void;
+      onOpenNook?: () => void;
       onTabChange?: (tab: 'atmosphere' | 'props') => void;
       done: () => void;
     },
@@ -547,6 +618,7 @@ export class UI {
         h(
           'div',
           'style-actions',
+          opts.onOpenNook ? button('btn alt compact', 'Nook', opts.onOpenNook) : null,
           button('btn alt compact', 'Wardrobe', opts.onOpenWardrobe),
           button('btn compact', 'Done', opts.done, 'Esc'),
         ),
@@ -563,10 +635,316 @@ export class UI {
     };
   }
 
-  cookSheet(s: GameState, chosen: string[], match: (parts: string[]) => { name: string; blurb: string; dish: Dish | null; tags: string[]; special?: boolean } | null, wants: { who: string; dishes: string[]; text: string } | null, on: { change: (parts: string[]) => void; go: () => void; cancel: () => void }) {
+  nook(
+    current: NookState,
+    s: GameState,
+    opts: {
+      onExpand: () => void;
+      onChange: (next: NookState) => void;
+      onLocked: (hint: string) => void;
+      onOpenDecor: () => void;
+      onOpenWardrobe: () => void;
+      onTabChange?: (tab: 'expand' | 'rugs' | 'shelves' | 'trophies') => void;
+      done: () => void;
+    },
+    tab: 'expand' | 'rugs' | 'shelves' | 'trophies' = 'expand',
+    activeSlot = 0,
+  ) {
+    const slotsOpen = nookSlotsForStage(current.stage);
+    const safeSlot = slotsOpen > 0 ? Math.min(slotsOpen - 1, Math.max(0, activeSlot)) : 0;
+
+    const goTab = (nextTab: 'expand' | 'rugs' | 'shelves' | 'trophies', nextSlot = safeSlot) => {
+      opts.onTabChange?.(nextTab);
+      this.nook(current, s, opts, nextTab, nextSlot);
+    };
+
+    const tabs = h(
+      'div',
+      'style-tabs',
+      ...(
+        [
+          ['expand', 'Expand'],
+          ['rugs', 'Rugs'],
+          ['shelves', 'Shelves'],
+          ['trophies', 'Trophies'],
+        ] as const
+      ).map(([id, label]) =>
+        button(`style-tab${tab === id ? ' sel' : ''}`, label, () => goTab(id)),
+      ),
+    );
+
+    const children: HTMLElement[] = [];
+
+    if (tab === 'expand') {
+      const nextStage = current.stage < 3 ? NOOK_STAGES[current.stage + 1]! : null;
+      const cards = NOOK_STAGES.map((st) => {
+        const isBuilt = current.stage >= st.stage;
+        const isNext = current.stage + 1 === st.stage;
+        const canAfford = s.beads >= st.cost;
+        const stateCls = isBuilt ? 'built' : isNext ? 'next' : 'locked';
+        const statusText = isBuilt ? 'Built' : isNext ? 'Next Stage' : `Stage ${st.stage}`;
+        let actionEl: HTMLElement | null = null;
+        if (isNext) {
+          const btn = button(
+            canAfford ? 'btn compact' : 'btn alt compact',
+            canAfford ? `Expand · ✦ ${st.cost} Beads` : `Need ✦ ${st.cost} Beads`,
+            () => {
+              if (canAfford) opts.onExpand();
+              else opts.onLocked(`Earn ${st.cost - s.beads} more Sun Bead${st.cost - s.beads === 1 ? '' : 's'} from Ridge Stamps, critters, or neighbor favors.`);
+            },
+          );
+          if (!canAfford) btn.classList.add('need-beads');
+          actionEl = btn;
+        } else if (isBuilt && st.stage === current.stage) {
+          actionEl = h('span', 'nook-cur-tag', st.stage === 3 ? 'Sanctuary Complete' : 'Current Nook');
+        } else if (!isBuilt) {
+          actionEl = h('span', 'bead-cost', `✦ ${st.cost} Sun Beads`);
+        }
+
+        return h(
+          'div',
+          `nook-stage-card ${stateCls}`,
+          h(
+            'div',
+            'nook-stage-head',
+            h('span', 'nook-stage-num', `Stage ${st.stage}`),
+            h('span', 'nook-stage-status', statusText),
+          ),
+          h('b', '', st.name),
+          h('p', '', st.tagline),
+          h('small', 'nook-stage-adds', st.adds),
+          h(
+            'div',
+            'nook-stage-foot',
+            h('span', 'nook-slot-count', st.slots === 0 ? 'Rugs only' : `${st.slots} trophy pedestal${st.slots === 1 ? '' : 's'}`),
+            actionEl,
+          ),
+        );
+      });
+      const intro = nextStage
+        ? `Grow your daybed corner into an open-air adobe cottage. Next up: ${nextStage.name} (✦ ${nextStage.cost} Sun Beads).`
+        : 'Your Cloud-Terrace Sanctuary is complete — all 5 trophy pedestals, skylight, and adobe cottage arches are built.';
+      children.push(
+        h('div', 'note', intro),
+        h('div', 'nook-stages', ...cards),
+      );
+    } else if (tab === 'rugs') {
+      children.push(
+        h(
+          'div',
+          'decor-group',
+          h('h3', '', 'Woven Nook Rugs'),
+          h(
+            'div',
+            'decor-grid',
+            ...NOOK_RUGS.map((opt) =>
+              this.styleOption(
+                opt,
+                current.rug === opt.id,
+                s,
+                () => opts.onChange({ ...current, rug: opt.id as NookRugId }),
+                opts.onLocked,
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (tab === 'shelves') {
+      if (current.stage < 1) {
+        children.push(
+          h(
+            'div',
+            'nook-lock-banner',
+            h('b', '', 'Adobe Wall Shelf Locked'),
+            h('p', '', 'Expand your nook to Stage 1 (Sun-Dried Adobe Alcove · ✦ 4 Sun Beads) to build the curved adobe wall and cedar display shelf.'),
+            button('btn compact', 'Go to Expand Tab', () => goTab('expand')),
+          ),
+        );
+      } else {
+        children.push(
+          h(
+            'div',
+            'decor-group',
+            h('h3', '', 'Wall Shelf Arrangement'),
+            h(
+              'div',
+              'decor-grid',
+              ...NOOK_SHELVES.map((opt) =>
+                this.styleOption(
+                  opt,
+                  current.shelf === opt.id,
+                  s,
+                  () => opts.onChange({ ...current, shelf: opt.id as NookShelfId }),
+                  opts.onLocked,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+    } else {
+      const slotMeta = [
+        { idx: 0, name: 'Left Shelf', req: 1 },
+        { idx: 1, name: 'Right Shelf', req: 1 },
+        { idx: 2, name: 'Upper Left', req: 2 },
+        { idx: 3, name: 'Upper Right', req: 2 },
+        { idx: 4, name: 'Grand Credenza', req: 3 },
+      ];
+
+      if (slotsOpen === 0) {
+        children.push(
+          h(
+            'div',
+            'nook-lock-banner',
+            h('b', '', 'Trophy Pedestals Locked'),
+            h('p', '', 'Expand to Stage 1 (✦ 4 Sun Beads) to place your first 2 milestone trophies, Stage 2 for 4, and Stage 3 for the Grand Credenza centerpiece.'),
+            button('btn compact', 'Go to Expand Tab', () => goTab('expand')),
+          ),
+        );
+      } else {
+        const slotBar = h(
+          'div',
+          'nook-slot-bar',
+          ...slotMeta.map((m) => {
+            const open = current.stage >= m.req;
+            const placedId = open ? (current.trophies[m.idx] ?? null) : null;
+            const placed = placedId ? nookTrophyById(placedId) : null;
+            const b = button(
+              `nook-slot-btn${open && safeSlot === m.idx ? ' sel' : ''}${open ? '' : ' locked'}`,
+              '',
+              () => {
+                if (open) goTab('trophies', m.idx);
+                else opts.onLocked(`Expand your Cook’s Nook to Stage ${m.req} to unlock the ${m.name} pedestal.`);
+              },
+            );
+            b.append(
+              h('b', '', m.name),
+              h('small', '', open ? (placed ? placed.name : 'Empty pedestal') : `Stage ${m.req}`),
+            );
+            return b;
+          }),
+        );
+
+        const curInSlot = current.trophies[safeSlot] ?? null;
+        const setSlotTrophy = (trophyId: string | null) => {
+          const nextTrophies = [...current.trophies];
+          while (nextTrophies.length < 5) nextTrophies.push(null);
+          if (trophyId) {
+            for (let i = 0; i < nextTrophies.length; i++) {
+              if (nextTrophies[i] === trophyId) nextTrophies[i] = null;
+            }
+          }
+          nextTrophies[safeSlot] = trophyId;
+          opts.onChange({ ...current, trophies: nextTrophies });
+        };
+
+        const clearBtn = button(
+          `decor-btn${curInSlot === null ? ' sel' : ''}`,
+          '',
+          () => setSlotTrophy(null),
+        );
+        const clearSw = h('span', 'swatch');
+        clearSw.style.background = '#d9c59d';
+        clearBtn.append(
+          clearSw,
+          h('span', 'decor-copy', h('b', '', 'Empty Pedestal'), h('small', '', 'Leave this spot clear.')),
+        );
+
+        const trophyCards = NOOK_TROPHIES.map((tr) => {
+          const unlocked = isStyleUnlocked(tr.unlock, s);
+          const hint = !unlocked && tr.unlock ? unlockHint(tr.unlock, s) : '';
+          const placedAt = current.trophies.findIndex((id) => id === tr.id);
+          const inActive = placedAt === safeSlot;
+          const b = button(
+            `decor-btn${inActive ? ' sel' : ''}${unlocked ? '' : ' locked'}${tr.rare ? ' rare' : ''}`,
+            '',
+            () => {
+              if (unlocked) setSlotTrophy(tr.id);
+              else opts.onLocked(hint);
+            },
+          );
+          const sw = h('span', 'swatch');
+          sw.style.background = tr.swatch;
+          if (!unlocked) {
+            sw.append(html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 11V8.5a4.5 4.5 0 0 1 9 0V11m-10.5 0h12v8.5h-12V11Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`));
+          }
+          const subText = !unlocked
+            ? hint
+            : placedAt >= 0 && placedAt !== safeSlot
+              ? `Placed on ${slotMeta[placedAt]!.name} · click to move here`
+              : `${tr.kind} · ${tr.note}`;
+          b.append(
+            sw,
+            h(
+              'span',
+              'decor-copy',
+              h('b', '', tr.name, tr.rare ? h('span', 'rare-mark', '★') : null),
+              h('small', unlocked ? '' : 'lock-hint', subText),
+            ),
+          );
+          return b;
+        });
+
+        children.push(
+          slotBar,
+          h(
+            'div',
+            'decor-group',
+            h('h3', '', `Display on ${slotMeta[safeSlot]!.name}`),
+            h('div', 'decor-grid', clearBtn, ...trophyCards),
+          ),
+        );
+      }
+    }
+
+    const sameTab = this.modal?.classList.contains('nook-sheet') && this.modal.dataset.tab === tab;
+    const prevScroll = sameTab ? (this.modal?.querySelector('.in')?.scrollTop ?? 0) : 0;
+    const box = h(
+      'div',
+      'panel sheet nook-sheet on',
+      h(
+        'div',
+        'style-bar',
+        h(
+          'div',
+          'style-title',
+          h('h2', '', 'Cook’s Nook'),
+          h('div', 'bead-pill compact-beads', h('i', '', '✦'), `${s.beads}`),
+        ),
+        tabs,
+        h(
+          'div',
+          'style-actions',
+          button('btn alt compact', 'Decor', opts.onOpenDecor),
+          button('btn alt compact', 'Wardrobe', opts.onOpenWardrobe),
+          button('btn compact', 'Done', opts.done, 'Esc'),
+        ),
+      ),
+      h('div', 'in', h('div', 'decor-groups', ...children)),
+    );
+    box.dataset.tab = tab;
+    box.dataset.slot = String(safeSlot);
+    if (this.modal?.classList.contains('nook-sheet')) box.style.animation = 'none';
+    this.show(box);
+    box.querySelector('.in')!.scrollTop = prevScroll;
+    this.onKeyAct = opts.done;
+  }
+
+  cookSheet(
+    s: GameState,
+    chosen: string[],
+    match: (parts: string[]) => { name: string; blurb: string; dish: Dish | null; tags: string[]; special?: boolean; specialKey?: string } | null,
+    wants: { who: string; dishes: string[]; text: string } | null,
+    on: { change: (parts: string[]) => void; go: () => void; cancel: () => void; fastPrep?: boolean; toggleFastPrep?: () => void },
+  ) {
     const stock = pantry(s);
     const m = match(chosen);
     const heirloomUsed = chosen.some((id) => (s.heirloom[id] ?? 0) > 0);
+    const hasStockFor = (parts: string[]) => {
+      const need: Record<string, number> = {};
+      for (const p of parts) need[p] = (need[p] ?? 0) + 1;
+      return Object.entries(need).every(([id, q]) => (stock.find(([k]) => k === id)?.[1] ?? 0) >= q);
+    };
     const count = (id: string) => (stock.find(([k]) => k === id)?.[1] ?? 0) - chosen.filter((c) => c === id).length;
     const toggle = (id: string) => {
       if (chosen.includes(id)) on.change(chosen.filter((c) => c !== id));
@@ -581,7 +959,73 @@ export class UI {
       }
       return out;
     };
+
+    const currentCooks = m
+      ? m.special && m.specialKey
+        ? (s.specials.find((sp) => sp.key === m.specialKey)?.cooked ?? 0)
+        : m.dish
+          ? (s.cookbook[m.dish.id]?.cooked ?? 0)
+          : 0
+      : 0;
+    const isCurrentMastered = currentCooks >= 3;
+    const anyMastered =
+      Object.values(s.cookbook).some((st) => st.cooked >= 3) ||
+      s.specials.some((sp) => sp.cooked >= 3);
+
     const ideas = DISHES.map((d) => ({ d, parts: fill(d), want: wants?.dishes.includes(d.id) ?? false })).sort((a, b) => Number(b.want) - Number(a.want) || Number(!!b.parts) - Number(!!a.parts));
+
+    const ideaNodes: HTMLElement[] = [];
+    if (s.specials.length) {
+      ideaNodes.push(h('div', 'idea-group-label', 'Saved Chef’s Specials'));
+      const sortedSpecials = [...s.specials].sort((a, b) => Number(hasStockFor(b.parts)) - Number(hasStockFor(a.parts)) || b.cooked - a.cooked);
+      for (const sp of sortedSpecials) {
+        const ok = hasStockFor(sp.parts);
+        const b = button('idea special-idea', '', () => ok && on.change([...sp.parts]));
+        b.append(
+          h(
+            'div',
+            'idea-head',
+            h('span', '', sp.name),
+            h(
+              'span',
+              'idea-meta',
+              sp.heirloom ? h('span', 'rare-mark', '★') : null,
+              sp.cooked >= 3 ? h('span', 'mastery-tag', 'Seasoned') : null,
+              h('span', 'cook-count', `×${sp.cooked}`),
+            ),
+          ),
+          h('small', '', ok ? sp.parts.map(nameOf).join(' + ') : `Needs ${sp.parts.map(nameOf).join(' + ')}`),
+        );
+        b.disabled = !ok;
+        ideaNodes.push(b);
+      }
+      ideaNodes.push(h('div', 'idea-group-label', 'Classic Highland Recipes'));
+    }
+
+    for (const { d, parts, want } of ideas) {
+      const stats = s.cookbook[d.id];
+      const b = button(`idea${want ? ' want' : ''}`, '', () => parts && on.change(parts));
+      b.append(
+        h(
+          'div',
+          'idea-head',
+          h('span', '', d.name),
+          stats?.cooked
+            ? h(
+                'span',
+                'idea-meta',
+                stats.heirloom ? h('span', 'rare-mark', '★') : null,
+                stats.cooked >= 3 ? h('span', 'mastery-tag', 'Seasoned') : null,
+                h('span', 'cook-count', `×${stats.cooked}`),
+              )
+            : null,
+        ),
+        h('small', '', parts ? d.blurb : `Needs ${d.wants.map((w) => (w.includes('*') ? 'any tuber' : nameOf(w[0]!))).join(' + ')}`),
+      );
+      b.disabled = !parts;
+      ideaNodes.push(b);
+    }
+
     const summary = m
       ? h(
           'span',
@@ -589,20 +1033,31 @@ export class UI {
           h('b', '', m.name),
           m.special ? h('span', 'badge-special', 'Chef’s Special') : null,
           heirloomUsed ? h('span', 'badge-heirloom', 'Heirloom') : null,
+          isCurrentMastered && on.fastPrep ? h('span', 'mastery-tag', 'Seasoned Hands') : null,
           `  ${m.blurb}`,
           m.special && m.tags.length ? h('small', 'cook-tags', ` (${m.tags.slice(0, 3).join(' · ')})`) : null,
         )
       : h('span', '', 'Choose 1–3 ingredients for a classic recipe or your own Chef’s Special.');
+
+    const fastBtn =
+      on.toggleFastPrep && anyMastered
+        ? button(
+            `btn alt compact fast-toggle${on.fastPrep ? ' active' : ''}`,
+            `Seasoned Hands: ${on.fastPrep ? 'On' : 'Off'}`,
+            on.toggleFastPrep,
+          )
+        : null;
+
     const box = h('div', 'panel sheet on', h('div', 'in',
-      h('div', 'top', h('h2', '', 'What shall we cook?'), h('div', 'note', wants ? `${wants.who}: “${wants.text}”` : 'Pick up to three things — classic dishes or your own Chef’s Special.')),
+      h(
+        'div',
+        'top',
+        h('div', '', h('h2', '', 'What shall we cook?'), h('div', 'note', wants ? `${wants.who}: “${wants.text}”` : 'Pick up to three things — classic dishes or your own Chef’s Special.')),
+        fastBtn,
+      ),
       h('div', 'cols',
         h('div', 'items', ...(stock.length ? stock.map(([id, n]) => this.itemButton(id, n, chosen.includes(id), (s.heirloom[id] ?? 0) > 0, () => toggle(id))) : [h('div', 'note', 'The larder is bare. The terraces are not.')])),
-        h('div', 'ideas', ...ideas.map(({ d, parts, want }) => {
-          const b = button(`idea${want ? ' want' : ''}`, d.name, () => parts && on.change(parts));
-          b.append(h('small', '', parts ? d.blurb : `Needs ${d.wants.map((w) => (w.includes('*') ? 'any tuber' : nameOf(w[0]!))).join(' + ')}`));
-          b.disabled = !parts;
-          return b;
-        }))),
+        h('div', 'ideas', ...ideaNodes)),
       h('div', 'foot', summary, button('btn alt', 'Leave', on.cancel, 'Esc'), (() => {
         const b = button('btn', 'Start cooking', on.go, 'E');
         b.disabled = !m;
@@ -617,7 +1072,13 @@ export class UI {
     this.onKeyAct = () => m && on.go();
   }
 
-  journal(s: GameState, guests: JournalGuest[], done: () => void, tab = 'Potatoes') {
+  journal(
+    s: GameState,
+    guests: JournalGuest[],
+    done: () => void,
+    tab = 'Potatoes',
+    onRenameSpecial?: (key: string, name: string) => void,
+  ) {
     const page = h('div', 'page');
     const pic = (id: string) => {
       const i = document.createElement('img');
@@ -660,8 +1121,151 @@ export class UI {
           }),
         ),
       );
-    } else if (tab === 'Dishes') {
-      page.append(h('div', 'grid', ...DISHES.map((d) => entry(s.dishes.includes(d.id), dot(d.look.sauce), d.name, d.tags.filter((x) => x !== 'tea').slice(0, 3).join(', '), d.blurb, `Try ${d.wants.map((w) => (w.includes('*') ? 'any tuber' : w.slice(0, 2).map((x) => (s.found.includes(x) ? nameOf(x) : 'something new')).join(' or '))).join(' with ')}.`))));
+    } else if (tab === 'Cookbook') {
+      const stepLabels: Record<StepKind, string> = {
+        peel: 'Peel',
+        chop: 'Chop',
+        batan: 'Batán',
+        skillet: 'Skillet',
+        stir: 'Simmer',
+        oven: 'Clay Oven',
+        plate: 'Plate',
+        pour: 'Steep',
+      };
+      const masteredCount =
+        Object.values(s.cookbook).filter((st) => st.cooked >= 3).length +
+        s.specials.filter((sp) => sp.cooked >= 3).length;
+      const heirloomCount =
+        Object.values(s.cookbook).filter((st) => st.heirloom).length +
+        s.specials.filter((sp) => sp.heirloom).length;
+      const totalRecorded = s.dishes.length + s.specials.length;
+
+      page.append(
+        h(
+          'div',
+          'journal-banner',
+          h(
+            'div',
+            '',
+            h('b', '', `Personal Cookbook · ${s.dishes.length}/${DISHES.length} Classics · ${s.specials.length} Specials`),
+            h('span', '', `  ${masteredCount} mastered (3+ cooks) · ${heirloomCount} heirloom seals`),
+          ),
+          h('div', 'bead-pill', h('i', '', '✦'), `${totalRecorded} Recorded`),
+        ),
+      );
+
+      // 1. Saved Signature Chef's Specials (with inline renaming!)
+      const specialsSec = h('div', 'cookbook-sec', h('h3', '', 'Signature Chef’s Specials'));
+      if (!s.specials.length) {
+        specialsSec.append(
+          h('div', 'cookbook-empty', 'Combine any 1–3 ingredients at the counter to invent your own Chef’s Special. Every house creation is recorded here so you can name it and cook it again anytime.'),
+        );
+      } else {
+        const spCards = [...s.specials]
+          .sort((a, b) => b.cooked - a.cooked)
+          .map((sp) => {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'special-input on';
+            input.maxLength = 32;
+            input.value = sp.name;
+            input.setAttribute('aria-label', `Rename ${sp.name}`);
+            const commit = () => {
+              const trimmed = input.value.trim();
+              if (!trimmed || trimmed === sp.name) {
+                input.value = sp.name;
+                return;
+              }
+              onRenameSpecial?.(sp.key, trimmed);
+              this.journal(s, guests, done, 'Cookbook', onRenameSpecial);
+            };
+            input.onkeydown = (e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                commit();
+                return;
+              }
+              if (e.key === 'Escape') {
+                input.value = sp.name;
+                input.blur();
+                return;
+              }
+              e.stopPropagation();
+            };
+            const saveBtn = button('btn alt compact', 'Rename', commit);
+            const gDef = garnishById(sp.garnish);
+            const metaLine = `${sp.parts.map(nameOf).join(' + ')}${gDef ? ` · ${gDef.short}` : ''}`;
+            return h(
+              'div',
+              `special-card${sp.heirloom ? ' heirloom' : ''}`,
+              h('div', 'rename-row', input, saveBtn),
+              h(
+                'div',
+                'cookbook-badges',
+                h('span', 'badge-special', 'Chef’s Special'),
+                sp.heirloom ? h('span', 'badge-heirloom', '★ Heirloom') : null,
+                sp.cooked >= 3 ? h('span', 'mastery-tag', 'Seasoned') : null,
+                h('span', 'cook-count', `Cooked ×${sp.cooked}`),
+              ),
+              h('p', 'special-parts', metaLine),
+              sp.tags.length ? h('small', 'special-tags', sp.tags.slice(0, 4).join(' · ')) : null,
+              h(
+                'div',
+                'loved-by',
+                sp.lovedBy.length ? `Loved by: ${sp.lovedBy.join(', ')}` : 'Serve at the counter to note who loves this dish.',
+              ),
+            );
+          });
+        specialsSec.append(h('div', 'special-grid', ...spCards));
+      }
+      page.append(specialsSec);
+
+      // 2. Classic Highland Recipes with mastery counts, heirloom seals, techniques & guest favorites
+      const classicSec = h(
+        'div',
+        'cookbook-sec',
+        h('h3', '', 'Classic Highland Recipes'),
+        h(
+          'div',
+          'grid',
+          ...DISHES.map((d) => {
+            const known = s.dishes.includes(d.id);
+            const st = s.cookbook[d.id];
+            const cooked = st?.cooked ?? (known ? 1 : 0);
+            const techniques = [...new Set(d.steps.filter((x) => x !== 'plate').map((x) => stepLabels[x]))];
+            const hint = `Try ${d.wants.map((w) => (w.includes('*') ? 'any tuber' : w.slice(0, 2).map((x) => (s.found.includes(x) ? nameOf(x) : 'something new')).join(' or '))).join(' with ')}.`;
+            if (!known) {
+              return entry(false, dot(d.look.sauce), d.name, '', d.blurb, hint);
+            }
+            return h(
+              'div',
+              `entry cookbook-entry${st?.heirloom ? ' heirloom' : ''}`,
+              dot(d.look.sauce),
+              h(
+                'div',
+                '',
+                h(
+                  'div',
+                  'cookbook-title-row',
+                  h('b', '', d.name),
+                  st?.heirloom ? h('span', 'rare-mark', '★') : null,
+                ),
+                h(
+                  'div',
+                  'cookbook-badges',
+                  h('span', 'cook-count', `×${cooked}`),
+                  cooked >= 3 ? h('span', 'mastery-tag', 'Seasoned') : null,
+                  ...techniques.slice(0, 3).map((t) => h('span', 'tech-chip', t)),
+                ),
+                h('p', '', d.blurb),
+                st?.lovedBy.length ? h('div', 'loved-by', `Loved by: ${st.lovedBy.join(', ')}`) : null,
+              ),
+            );
+          }),
+        ),
+      );
+      page.append(classicSec);
     } else if (tab === 'Terraces') {
       const cap = (v: string) => v[0]!.toUpperCase() + v.slice(1);
       const rows = [6, 5, 4, 3, 2, 1, 0].map((lv) => {
@@ -688,7 +1292,16 @@ export class UI {
           stations.push(h('span', 'station-tag active', 'Sun-Warmed Stone Hollow: all-crop heirloom greenhouse'));
         }
         if (lv === 3) {
+          const nookDef = NOOK_STAGES[s.nook.stage]!;
+          const canUpgradeNook = s.nook.stage < 3 && s.beads >= NOOK_STAGES[s.nook.stage + 1]!.cost;
           stations.push(
+            h(
+              'span',
+              `station-tag${canUpgradeNook ? ' ready' : s.nook.stage > 0 ? ' active' : ''}`,
+              canUpgradeNook
+                ? `Cook’s Nook: Stage ${s.nook.stage}/3 · ready to expand!`
+                : `Cook’s Nook: ${nookDef.name} (Stage ${s.nook.stage}/3)`,
+            ),
             h('span', `station-tag${s.sunRack?.ready ? ' ready' : ''}`, s.sunRack?.ready ? 'Sun Rack: Sun-Sweet Oca ready!' : s.sunRack ? 'Sun Rack: oca drying' : 'Sun-Drying Rack'),
             h('span', `station-tag${s.saltDay < s.day ? ' ready' : ''}`, s.saltDay < s.day ? 'Salt Terraces: Sal Rosada ready!' : 'Salt Terraces: raked today'),
             h('span', `station-tag${s.fireStoked ? ' active' : ''}`, s.fireStoked ? 'Starlight Courtyard: fire stoked' : 'Starlight Courtyard'),
@@ -752,11 +1365,15 @@ export class UI {
       });
       const allUnlocks = allUnlockables();
       const earnedUnlocks = allUnlocks.filter((u) => isStyleUnlocked(u.unlock, s)).length;
-      const wardrobeBtn = button('btn', 'Cook’s Wardrobe', () => {
+      const nookBtn = button('btn', 'Cook’s Nook', () => {
+        this.close();
+        this.openNook();
+      });
+      const wardrobeBtn = button('btn alt', 'Wardrobe', () => {
         this.close();
         this.openWardrobe();
       });
-      const decorBtn = button('btn alt', 'Decorate Kitchen', () => {
+      const decorBtn = button('btn alt', 'Kitchen Decor', () => {
         this.close();
         this.openDecorate();
       });
@@ -767,9 +1384,9 @@ export class UI {
           h(
             'div',
             'decor-callout',
-            h('h3', '', 'Wardrobe & Kitchen Style'),
-            h('p', '', `${earnedUnlocks} of ${allUnlocks.length} special guest & milestone styles unlocked. Change your outfit at the kitchen chest or restyle your sign and cookware anytime.`),
-            h('div', 'callout-actions', wardrobeBtn, decorBtn),
+            h('h3', '', 'Nook, Wardrobe & Style'),
+            h('p', '', `${earnedUnlocks} of ${allUnlocks.length} special styles & trophies unlocked. Expand your open-air Cook’s Nook (Stage ${s.nook.stage}/3) or restyle your kitchen anytime.`),
+            h('div', 'callout-actions', nookBtn, wardrobeBtn, decorBtn),
           ),
         ),
       );
@@ -873,7 +1490,7 @@ export class UI {
     } else {
       page.append(h('div', 'grid', ...Object.entries(BLESSINGS).map(([id, b]) => entry(s.blessingsSeen.includes(id), dot('#e2b04c'), b.name, s.active.some((a) => a.replace('~', '') === id) ? 'with you today' : '', b.dawn, 'A kindness you have not been paid yet.'))));
     }
-    const box = h('div', 'veil on', h('div', 'panel book', h('header', '', h('h2', '', 'Journal'), ...['Potatoes', 'Dishes', 'Critters', 'Stamps', 'Terraces', 'Guests', 'Blessings'].map((t) => button(`tab${t === tab ? ' sel' : ''}`, t, () => this.journal(s, guests, done, t))), button('btn alt', 'Close', done, 'J')), page));
+    const box = h('div', 'veil on', h('div', 'panel book', h('header', '', h('h2', '', 'Journal'), ...['Potatoes', 'Cookbook', 'Critters', 'Stamps', 'Terraces', 'Guests', 'Blessings'].map((t) => button(`tab${t === tab ? ' sel' : ''}`, t, () => this.journal(s, guests, done, t, onRenameSpecial))), button('btn alt', 'Close', done, 'J')), page));
     this.show(box);
     this.onKeyAct = done;
   }
@@ -971,7 +1588,7 @@ export class UI {
     };
   }
 
-  settings(v: Settings, on: { volume: (n: number) => void; quality: (q: Quality) => void; touch: (t: TouchMode) => void; done: () => void; reset: () => void }) {
+  settings(v: Settings, on: { volume: (n: number) => void; quality: (q: Quality) => void; touch: (t: TouchMode) => void; fastPrep?: (b: boolean) => void; done: () => void; reset: () => void }) {
     const range = document.createElement('input');
     range.type = 'range';
     range.min = '0';
@@ -985,6 +1602,14 @@ export class UI {
     const draw = (q: Quality) => seg.replaceChildren(...(['auto', 'low', 'medium', 'high'] as const).map((k) => button(k === q ? 'sel' : '', k[0]!.toUpperCase() + k.slice(1), () => { on.quality(k); draw(k); })));
     draw(v.quality);
     const tSeg = h('div', 'seg');
+    const fSeg = h('div', 'seg');
+    const drawFast = (b: boolean) => {
+      fSeg.replaceChildren(
+        button(!b ? 'sel' : '', 'Unhurried', () => { on.fastPrep?.(false); drawFast(false); }),
+        button(b ? 'sel' : '', 'Seasoned Hands', () => { on.fastPrep?.(true); drawFast(true); }),
+      );
+    };
+    drawFast(v.fastPrep);
     const keysEl = h('div', 'keys');
     const key = (k: string, t: string) => [h('div', '', ...k.split(' ').map((x) => h('kbd', '', x))), h('div', '', t)];
     const drawKeys = () => {
@@ -1016,7 +1641,31 @@ export class UI {
       armed = true;
       reset.textContent = 'Really erase the farm?';
     });
-    const box = h('div', 'veil on', h('div', 'panel opts', h('div', 'in', h('h2', '', 'Settings'), lab, range, h('label', '', 'Graphics'), seg, h('p', 'fine', 'Auto adjusts sharpness to keep things smooth.'), h('label', '', 'Touch controls'), tSeg, keysEl, h('div', 'row', reset, button('btn', 'Back', on.done, 'Esc')))));
+    const box = h(
+      'div',
+      'veil on',
+      h(
+        'div',
+        'panel opts',
+        h(
+          'div',
+          'in',
+          h('h2', '', 'Settings'),
+          lab,
+          range,
+          h('label', '', 'Graphics'),
+          seg,
+          h('p', 'fine', 'Auto adjusts sharpness to keep things smooth.'),
+          h('label', '', 'Touch controls'),
+          tSeg,
+          h('label', '', 'Mastered recipe prep'),
+          fSeg,
+          h('p', 'fine', 'Seasoned Hands speeds up peeling, chopping, batán, skillet & simmering for any dish you have cooked 3+ times.'),
+          keysEl,
+          h('div', 'row', reset, button('btn', 'Back', on.done, 'Esc')),
+        ),
+      ),
+    );
     this.show(box);
     this.onKeyAct = null;
   }

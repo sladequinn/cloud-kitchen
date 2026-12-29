@@ -16,10 +16,13 @@ export interface PlotState {
 }
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
 export type TouchMode = 'auto' | 'on' | 'off';
+export type GarnishId = 'salt' | 'huacatay' | 'spice';
 export interface Settings {
   volume: number;
   quality: Quality;
   touch: TouchMode;
+  /** Optional speedup on hands-on prep for dishes mastered (cooked 3+ times). */
+  fastPrep: boolean;
 }
 export interface Carry {
   dish: string;
@@ -28,6 +31,24 @@ export interface Carry {
   parts: string[];
   heirloom?: boolean;
   special?: boolean;
+  specialKey?: string;
+  garnish?: GarnishId;
+}
+export interface DishStats {
+  cooked: number;
+  heirloom: boolean;
+  lovedBy: string[];
+}
+export interface SavedSpecial {
+  key: string;
+  name: string;
+  customName?: boolean;
+  parts: string[];
+  tags: string[];
+  cooked: number;
+  heirloom: boolean;
+  garnish?: GarnishId;
+  lovedBy: string[];
 }
 export interface CookLook {
   hat: 'montera' | 'chullo' | 'sombrero' | 'headband' | 'retro-cap' | 'caravan-hat' | 'none';
@@ -50,6 +71,15 @@ export interface DecorState {
   wall: 'crocks' | 'herbs' | 'tapestry';
   cookware: 'clay' | 'terracotta' | 'copper';
   seating: 'woven' | 'cedar' | 'plush';
+}
+export type NookRugId = 'none' | 'cochineal' | 'indigo' | 'ochre' | 'alpaca' | 'sunweave';
+export type NookShelfId = 'none' | 'crocks' | 'apothecary' | 'botanical' | 'celestial';
+export interface NookState {
+  stage: 0 | 1 | 2 | 3;
+  rug: NookRugId;
+  shelf: NookShelfId;
+  /** Up to 5 trophy display pedestals (unlocked progressively across stages 1–3). */
+  trophies: (string | null)[];
 }
 export interface NeighborFavor {
   day: number;
@@ -91,6 +121,10 @@ export interface GameState {
   larder: Record<string, number>;
   found: string[];
   dishes: string[];
+  /** Per-classic-dish mastery record: cook count, heirloom completion, and guests who loved it. */
+  cookbook: Record<string, DishStats>;
+  /** Permanently recorded Chef's Specials created by the player (renameable & one-click recookable). */
+  specials: SavedSpecial[];
   met: Record<string, number>;
   /** Day of each guest's last visit. */
   lastSeen: Record<string, number>;
@@ -127,6 +161,8 @@ export interface GameState {
   bonds: Record<string, number>;
   /** Cozy kitchen & terrace decorations. */
   decor: DecorState;
+  /** Expandable open-air adobe Cook's Nook (stage, rugs, shelves, and display trophies). */
+  nook: NookState;
   /** Player cook wardrobe and appearance. */
   look: CookLook;
   /** Unlock IDs already announced via toast so celebrations fire once. */
@@ -183,6 +219,13 @@ export const defaultDecor = (): DecorState => ({
   seating: 'woven',
 });
 
+export const defaultNook = (): NookState => ({
+  stage: 0,
+  rug: 'cochineal',
+  shelf: 'crocks',
+  trophies: ['ridge-cairn', null, null, null, null],
+});
+
 export const defaultLook = (): CookLook => ({
   hat: 'montera',
   hair: 'braids',
@@ -204,9 +247,9 @@ export function fresh(): GameState {
     plots[p.id] = { crop: empty ? null : crop, growth: empty ? 0 : n > 0.62 ? 0.35 + n * 0.4 : 1 };
   });
   return {
-    v: 3, day: 1, hour: 7.6, phase: 'day', plots, basket: {}, larder: { amarilla: 4, huayro: 2, 'puma-maki': 1, muna: 2, huacatay: 1 }, found: ['muna', 'huacatay'], dishes: [], met: {}, lastSeen: {}, blessingsSeen: [], active: [], pending: [], rich: 0,
+    v: 3, day: 1, hour: 7.6, phase: 'day', plots, basket: {}, larder: { amarilla: 4, huayro: 2, 'puma-maki': 1, muna: 2, huacatay: 1 }, found: ['muna', 'huacatay'], dishes: [], cookbook: {}, specials: [], met: {}, lastSeen: {}, blessingsSeen: [], active: [], pending: [], rich: 0,
     servedTonight: [], cast: [], carrying: null, hints: [], weeds: ['l0a', 'l2a', 'l4b'], finds: [], scouted: '', chores: {},
-    water: 0, heirloom: {}, sunRack: null, frostStone: null, offering: null, bonds: {}, decor: defaultDecor(), look: defaultLook(), unlockedSeen: [],
+    water: 0, heirloom: {}, sunRack: null, frostStone: null, offering: null, bonds: {}, decor: defaultDecor(), nook: defaultNook(), look: defaultLook(), unlockedSeen: [],
     saltDay: 0, groveDay: 0, mailDay: 0, crestDay: 0, fireStoked: false,
     beads: 6, critters: {}, stampsClaimed: [], dailyProgress: {}, dailyDone: [], boughtStyles: [], caravanBought: [],
     favor: null, favorsDone: 0, lettersSent: 0, outbox: [], inbox: [],
@@ -219,13 +262,43 @@ export function load(): GameState | null {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<GameState> | null;
     if (!s || s.v !== 3) return null;
     const base = fresh();
+    const rawNook = s.nook;
+    const nook = {
+      ...base.nook,
+      ...(rawNook ?? {}),
+      stage: (typeof rawNook?.stage === 'number' && rawNook.stage >= 0 && rawNook.stage <= 3 ? rawNook.stage : base.nook.stage) as 0 | 1 | 2 | 3,
+      trophies: Array.isArray(rawNook?.trophies)
+        ? [0, 1, 2, 3, 4].map((i) => (typeof rawNook!.trophies![i] === 'string' ? rawNook!.trophies![i]! : null))
+        : [...base.nook.trophies],
+    };
+    const rawCookbook: Record<string, DishStats> =
+      s.cookbook && typeof s.cookbook === 'object' ? { ...s.cookbook } : {};
+    if (Array.isArray(s.dishes)) {
+      for (const id of s.dishes) {
+        if (!rawCookbook[id]) rawCookbook[id] = { cooked: 1, heirloom: false, lovedBy: [] };
+      }
+    }
+    const specials: SavedSpecial[] = Array.isArray(s.specials)
+      ? s.specials
+          .filter((sp): sp is SavedSpecial => !!sp && typeof sp.key === 'string' && Array.isArray(sp.parts))
+          .map((sp) => ({
+            ...sp,
+            cooked: typeof sp.cooked === 'number' ? sp.cooked : 1,
+            heirloom: !!sp.heirloom,
+            tags: Array.isArray(sp.tags) ? sp.tags : [],
+            lovedBy: Array.isArray(sp.lovedBy) ? sp.lovedBy : [],
+          }))
+      : [];
     return {
       ...base,
       ...s,
       plots: { ...base.plots, ...s.plots },
+      cookbook: rawCookbook,
+      specials,
       heirloom: { ...base.heirloom, ...(s.heirloom ?? {}) },
       bonds: { ...base.bonds, ...(s.bonds ?? {}) },
       decor: { ...base.decor, ...(s.decor ?? {}) },
+      nook,
       look: { ...base.look, ...(s.look ?? {}) },
       unlockedSeen: Array.isArray(s.unlockedSeen) ? s.unlockedSeen : [],
       beads: typeof s.beads === 'number' ? s.beads : base.beads,
@@ -254,9 +327,9 @@ export function save(s: GameState) {
 }
 export const loadSettings = (): Settings => {
   try {
-    return { volume: 0.7, quality: 'auto', touch: 'auto', ...(JSON.parse(localStorage.getItem(SET) ?? '{}') as Partial<Settings>) };
+    return { volume: 0.7, quality: 'auto', touch: 'auto', fastPrep: false, ...(JSON.parse(localStorage.getItem(SET) ?? '{}') as Partial<Settings>) };
   } catch {
-    return { volume: 0.7, quality: 'auto', touch: 'auto' };
+    return { volume: 0.7, quality: 'auto', touch: 'auto', fastPrep: false };
   }
 };
 export const saveSettings = (s: Settings) => {

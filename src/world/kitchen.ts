@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { noise2, pick, rng, TAU } from '../core/math';
-import type { DecorState } from '../game/state';
+import type { DecorState, NookState } from '../game/state';
 import { at, beam, blob, Builder, lathe, merge, paint, plank, softBox, tube } from './geo';
 import { BOXES, K, KITCHEN, OBSTACLES } from './layout';
 import { brothMat, glowMat, surf, TEXTILE, TEXTILE_PALETTES, textileTexture } from './materials';
+import { CooksNook } from './nook';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -210,6 +211,8 @@ export class Kitchen {
   private tableFeast = new THREE.Group();
   private wallHerbs = new THREE.Group();
   private wallTapestry = new THREE.Group();
+  readonly nook: CooksNook;
+  private wardrobeRug: THREE.Mesh;
   private textileStyle: DecorState['textile'] = 'cochineal';
   private signStyle: DecorState['sign'] = 'wood';
   private signName = '';
@@ -434,8 +437,10 @@ export class Kitchen {
     b.add(metal, at(new THREE.CylinderGeometry(0.038, 0.038, 0.02, 12), wPos.x, 0.45, wPos.z + 0.25, Math.PI / 2, 0, 0), 0xd4a442);
     // Folded woven cloth resting on the right side of the chest lid.
     b.add(cloth[0]!, at(softBox(0.34, 0.08, 0.32, 0.18, 4, 0.06, 8), wPos.x + 0.24, 0.61, wPos.z + 0.01));
-    // Woven dressing rug in front of the chest so the nook reads clearly from the walkway.
-    b.add(cloth[1]!, at(softBox(1.08, 0.025, 0.68, 0.22, 4, 0.03, 11), wPos.x, 0.014, wPos.z + 0.68));
+    // Woven dressing rug in front of the chest (hidden automatically once a Cook's Nook rug or patio is placed).
+    this.wardrobeRug = new THREE.Mesh(at(softBox(1.08, 0.025, 0.68, 0.22, 4, 0.03, 11), wPos.x, 0.014, wPos.z + 0.68), cloth[1]!);
+    this.wardrobeRug.receiveShadow = true;
+    root.add(this.wardrobeRug);
     // Tilted brass-framed vanity mirror on the left side of the chest, facing +Z.
     const mx = wPos.x - 0.18;
     const my = 0.87;
@@ -534,6 +539,9 @@ export class Kitchen {
     this.house.position.set(0.2, 2.75, 1.45);
     this.fire.position.set(o.x, K.deck + 1.0, o.z + 1.35);
     root.add(this.house, this.fire);
+
+    this.nook = new CooksNook((m, all, lift) => this.cutaway(m, all, lift));
+    root.add(this.nook.root);
   }
 
   /** Dissolves whatever stands between the camera and the cook while she is under the roof. Lift makes small hanging things go whole. */
@@ -885,6 +893,11 @@ export class Kitchen {
     }
   }
 
+  applyNook(nook: NookState, celebrate = false) {
+    this.nook.sync(nook, celebrate);
+    this.wardrobeRug.visible = nook.stage === 0 && nook.rug === 'none';
+  }
+
   update(dt: number, time: number, night: number, blocked: boolean, cook: THREE.Vector3) {
     const f = this.cut;
     f.value += ((blocked ? 1 : 0) - f.value) * (1 - Math.exp(-dt * 8));
@@ -909,5 +922,6 @@ export class Kitchen {
         bell.rotation.x = Math.cos(time * 1.3 + i * 0.5) * 0.05;
       }
     }
+    this.nook.update(dt, time, night);
   }
 }

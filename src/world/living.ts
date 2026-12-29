@@ -446,16 +446,16 @@ export class LivingWorld {
   }
 
   private buildSanctuaryJars() {
-    // 4 jars perched on the Courtyard stone parapet + 4 along the Kitchen front-right stone rail.
+    // 8 jars arranged symmetrically around the Starlight Courtyard stone parapet (keeping the Cook's Nook clear).
     const spots: THREE.Vector3[] = [
       new THREE.Vector3(COURTYARD.x - 2.6, COURTYARD.y + 0.02, COURTYARD.z - 2.3),
       new THREE.Vector3(COURTYARD.x - 1.9, COURTYARD.y + 0.02, COURTYARD.z - 2.65),
       new THREE.Vector3(COURTYARD.x + 1.9, COURTYARD.y + 0.02, COURTYARD.z - 2.55),
       new THREE.Vector3(COURTYARD.x + 2.55, COURTYARD.y + 0.02, COURTYARD.z - 2.15),
-      new THREE.Vector3(KITCHEN.x + 4.45, KITCHEN.y + 0.02, KITCHEN.z + 2.45),
-      new THREE.Vector3(KITCHEN.x + 4.95, KITCHEN.y + 0.02, KITCHEN.z + 2.15),
-      new THREE.Vector3(KITCHEN.x + 5.45, KITCHEN.y + 0.02, KITCHEN.z + 1.85),
-      new THREE.Vector3(KITCHEN.x + 5.95, KITCHEN.y + 0.02, KITCHEN.z + 1.55),
+      new THREE.Vector3(COURTYARD.x - 2.45, COURTYARD.y + 0.02, COURTYARD.z + 2.25),
+      new THREE.Vector3(COURTYARD.x - 1.65, COURTYARD.y + 0.02, COURTYARD.z + 2.68),
+      new THREE.Vector3(COURTYARD.x + 1.65, COURTYARD.y + 0.02, COURTYARD.z + 2.62),
+      new THREE.Vector3(COURTYARD.x + 2.45, COURTYARD.y + 0.02, COURTYARD.z + 2.18),
     ];
 
     const glassMat = new THREE.MeshStandardMaterial({

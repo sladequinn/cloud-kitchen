@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLESSINGS, dish, DISHES, isTuber, nameOf } from '../content';
+import { BLESSINGS, dish, DISHES, garnishById, isTuber, nameOf } from '../content';
 import { createGuest, GUESTS, type Guest, type GuestDef, type GuestId } from '../cast';
 import type { WorldCtx } from '../types';
 import { K, KITCHEN, pushStairBoxes, route, STAIRS } from '../world/layout';
@@ -41,6 +41,7 @@ const NAMED: [RegExp, string][] = [
   [/causa/i, 'causa'], [/ocopa/i, 'ocopa'], [/chamomile/i, 'manzanilla-tea'], [/mu[ñn]a/i, 'mate-de-muna'], [/picarones|sweet!/i, 'picarones'], [/olluquito|thin and long/i, 'olluquito'],
   [/rellena/i, 'papa-rellena'], [/mazamorra/i, 'mazamorra-de-oca'], [/chu[ñn]o/i, 'sopa-de-chuno'], [/choclo|corn/i, 'choclo-con-queso'], [/chicha|purple/i, 'chicha-morada'],
   [/in the ground/i, 'huatia'], [/golden one|yellow/i, 'papa-huancaina'], [/ají/i, 'picante-de-papa'], [/broth|soup/i, 'locro'], [/layers/i, 'causa'], [/a tea|tea\?/i, 'te-hierba-luisa'],
+  [/salteado/i, 'salteado-andino'], [/bat[aá]n/i, 'papas-al-batan'], [/salsa verde/i, 'salsa-verde-queso'], [/humita/i, 'humitas-de-choclo'],
 ];
 
 const defOf = (id: string) => GUESTS.find((g) => g.id === id)!;
@@ -232,13 +233,29 @@ export class Service {
     this.face(v);
     v.phase = 'eating';
     if (v.spot.kind === 'stool') {
-      const plate = dishModel(recipeFrom(c.dish, c.parts)).root;
+      const plate = dishModel(recipeFrom(c.dish, c.parts, s.specials), c.garnish).root;
       plate.position.set(v.spot.pos.x + 0.26, KITCHEN.y + K.deck + K.counterY + 0.005, KITCHEN.z + K.counterZ + 0.2);
       this.root.add(plate);
       v.plate = plate;
     }
     env.play('serve');
-    if (heirloom) {
+    // Record guest favorites into the Personal Cookbook or saved Chef's Specials.
+    if (exact || liked || heirloom) {
+      if (special && c.specialKey) {
+        const sp = s.specials.find((x) => x.key === c.specialKey);
+        if (sp && !sp.lovedBy.includes(v.def.name)) sp.lovedBy.push(v.def.name);
+      } else if (c.dish) {
+        const entry = (s.cookbook[c.dish] ??= { cooked: 1, heirloom, lovedBy: [] });
+        if (!entry.lovedBy.includes(v.def.name)) entry.lovedBy.push(v.def.name);
+      }
+    }
+    const bonusBeads = special && (liked || heirloom) ? 2 : exact && heirloom ? 2 : exact || heirloom ? 1 : 0;
+    if (bonusBeads > 0) s.beads += bonusBeads;
+    const beadSuffix = bonusBeads > 0 ? ` (+${bonusBeads} ✦)` : '';
+    const gDef = garnishById(c.garnish);
+    const gNote = gDef ? ` with ${gDef.short.toLowerCase()}` : '';
+
+    if (heirloom || (special && liked)) {
       env.par.burst(18, () => ({
         pos: v.spot.pos.clone().add(new THREE.Vector3(0, 1.1, 0)),
         spread: 0.45,
@@ -253,19 +270,19 @@ export class Service {
     }
     const odd = v.def.oddDishLines[(v.nth - 1) % v.def.oddDishLines.length]!;
     const msg = exact && heirloom
-      ? `Heirloom ${c.name}! ${v.def.name} beams at the very first bite.`
+      ? `Heirloom ${c.name}${gNote}! ${v.def.name} beams at the very first bite.${beadSuffix}`
       : exact
-        ? `Exactly the ${c.name} ${v.def.name} was hoping for.`
-        : heirloom
-          ? `Heirloom harvest — ${v.def.name} notices right away and leans into the steam.`
-          : special && liked
-            ? `${v.def.name} smiles warmly at your Chef’s Special, ${c.name}.`
+        ? `Exactly the ${c.name}${gNote} ${v.def.name} was hoping for.${beadSuffix}`
+        : special && (liked || heirloom)
+          ? `${v.def.name} delights in your house specialty, ${c.name}${gNote}!${beadSuffix}`
+          : heirloom
+            ? `Heirloom harvest — ${v.def.name} notices right away and leans into the steam.${beadSuffix}`
             : liked
-              ? `${v.def.name} leans into the steam.`
+              ? `${v.def.name} leans into the steam${gNote ? ` — loves the ${gDef!.short.toLowerCase()}` : ''}.`
               : special
-                ? `${v.def.name} tries your Chef’s Special curiously: “${odd}”`
+                ? `${v.def.name} tries your Chef’s Special, ${c.name}, curiously: “${odd}”`
                 : `${v.def.name}: “${odd}”`;
-    env.ui.toast(msg, 5.2);
+    env.ui.toast(msg, 5.4);
     await v.g.eat();
     if (!this.visits.includes(v)) return;
     void v.g.react(exact || (liked && heirloom) ? 'delighted' : liked || heirloom ? 'happy' : 'surprised');
