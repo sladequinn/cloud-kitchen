@@ -418,29 +418,38 @@ export class Herd {
       }
     }
 
-    // Plants the birds have marked, heirloom harvests, and anything dug up keep a faint glimmer.
+    // Plants the birds have marked, heirloom harvests, and anything dug up gleam in acid purple & electric gold.
     if (playing && (this.glint -= dt) < 0) {
       this.glint = 0.24;
       for (const t of PLOTS) {
         const q = s.plots[t.id]!;
         if (q.growth < 1 || (!q.sweet && !q.heirloom)) continue;
         if (Math.hypot(t.x - p.x, t.z - p.z) > 26) continue;
-        if (this.r() < (q.sweet ? 0.45 : 0.22)) {
+        if (this.r() < (q.sweet ? 0.48 : 0.26)) {
           this.env.par.emit({
             pos: V(t.x, t.y + 0.55, t.z),
             spread: 0.28,
-            size: q.sweet ? 0.026 : 0.022,
+            size: q.sweet ? 0.03 : 0.026,
             kind: 2,
-            alpha: q.sweet ? 0.9 : 0.72,
+            alpha: q.sweet ? 0.95 : 0.82,
             life: 1.9,
-            color: q.sweet ? 0xffdf8e : 0xffe994,
-            vel: V(0, 0.22, 0),
+            color: q.sweet ? 0xb82eff : 0xffdd1a,
+            vel: V(0, 0.24, 0),
           });
         }
       }
       for (const f of s.finds) {
-        if (this.r() < 0.45 && Math.hypot(f.x - p.x, f.z - p.z) < 28) {
-          this.env.par.emit({ pos: V(f.x, groundAt(f.x, f.z) + 0.12, f.z), spread: 0.3, size: 0.026, kind: 2, alpha: 0.9, life: 2, color: 0xffdf8e, vel: V(0, 0.22, 0) });
+        if (this.r() < 0.48 && Math.hypot(f.x - p.x, f.z - p.z) < 28) {
+          this.env.par.emit({
+            pos: V(f.x, groundAt(f.x, f.z) + 0.14, f.z),
+            spread: 0.3,
+            size: 0.03,
+            kind: 2,
+            alpha: 0.95,
+            life: 2,
+            color: this.r() < 0.5 ? 0xb82eff : 0xffdd1a,
+            vel: V(0, 0.24, 0),
+          });
         }
       }
     }

@@ -69,8 +69,8 @@ export class Scenery {
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * TAU);
         m.compose(new THREE.Vector3(x, groundAt(x, z) - 0.015, z), q, new THREE.Vector3(k * 1.15, k * (tall ? 1 : 1.15), k * 1.15));
         mesh.setMatrixAt(n, m);
-        if (tall) c.set(0xb5a052).lerp(new THREE.Color(0x8e9a48), r());
-        else c.set(0x5d8f2e).lerp(new THREE.Color(0xa3b04a), noise2(x * 0.3, z * 0.3, 8) * 0.9 * r() + 0.1);
+        if (tall) c.set(0xb87336).lerp(new THREE.Color(0x8e5226), r());
+        else c.set(0x364d4e).lerp(new THREE.Color(0x9e6c34), noise2(x * 0.3, z * 0.3, 8) * 0.9 * r() + 0.14);
         c.multiplyScalar(0.8 + r() * 0.35);
         mesh.setColorAt(n, c);
         n++;
@@ -116,7 +116,7 @@ export class Scenery {
       const bz = zAt(bs, bx);
       const by = groundAt(bx, bz);
       const parts: THREE.BufferGeometry[] = [];
-      parts.push(paint(at(blob(0.5, 2, 0.2, 2.2, bx), 0, 0.4, 0, 0, 0, 0, [1, 0.95, 1]), 0x24401f));
+      parts.push(paint(at(blob(0.5, 2, 0.2, 2.2, bx), 0, 0.4, 0, 0, 0, 0, [1, 0.95, 1]), 0x1b2833));
       for (let i = 0; i < 230; i++) {
         const u = r();
         const a = r() * TAU;
@@ -126,10 +126,10 @@ export class Scenery {
         const n = g.attributes.normal!;
         const v = d.clone().setY(d.y * 0.8 + 0.1).normalize();
         for (let k = 0; k < n.count; k++) n.setXYZ(k, v.x, v.y, v.z);
-        parts.push(paint(g, new THREE.Color(0x3f6a32).lerp(new THREE.Color(0x7c9a48), r()).multiplyScalar(0.55 + u * 0.6)));
+        parts.push(paint(g, new THREE.Color(0x2b434b).lerp(new THREE.Color(0x6e6a42), r()).multiplyScalar(0.55 + u * 0.6)));
         if (i % 5 === 0) {
           const f = at(new THREE.CylinderGeometry(0.012, 0.036, 0.13, 7, 1, true), d.x * 1.1, d.y * 1.02 - 0.04, d.z * 1.1, a, 0.35);
-          parts.push(paint(f, i % 10 ? 0xd9215a : 0xf07a2e, 0.35));
+          parts.push(paint(f, i % 10 ? 0xc21936 : 0xd46b2c, 0.35));
         }
       }
       bushes.push(at(merge(parts), bx, by - 0.05, bz, r() * 6, 0, 0, 0.85 + r() * 0.5));
@@ -147,7 +147,7 @@ export class Scenery {
     const n = 900;
     const m = new THREE.InstancedMesh(g, mat, n);
     const q = new THREE.Quaternion();
-    const pal = [0xff7fb4, 0xffd35a, 0xffffff, 0xb58cff, 0xff9a6a].map((c) => new THREE.Color(c));
+    const pal = [0xc41b36, 0xd47230, 0xf0e2c4, 0x4b6ba8, 0xa83824].map((c) => new THREE.Color(c));
     let i = 0;
     while (i < n) {
       const L = pick(r, LEVELS);
@@ -264,13 +264,13 @@ const WATER_FS = /* glsl */ `
   float c = texture2D(uNoise, p * 0.09 + (a - 0.5) * 0.1 + t * 0.004).g;
   wH = a + b * 0.6;
   float edge = smoothstep(0.55, 1.0, vEdge);
-  vec3 deep = mix(vec3(0.03, 0.20, 0.22), vec3(0.02, 0.36, 0.38), uWarm);
-  vec3 shal = mix(vec3(0.20, 0.50, 0.44), vec3(0.24, 0.74, 0.66), uWarm);
+  vec3 deep = mix(vec3(0.055, 0.105, 0.235), vec3(0.09, 0.175, 0.32), uWarm);
+  vec3 shal = mix(vec3(0.18, 0.31, 0.50), vec3(0.28, 0.44, 0.62), uWarm);
   diffuseColor.rgb = mix(deep, shal, edge * 0.85 + (a - 0.5) * 0.5);
   float caustic = smoothstep(0.16, 0.02, c);
-  diffuseColor.rgb += vec3(0.20, 0.34, 0.28) * caustic * 0.6;
-  float foam = smoothstep(0.90, 1.0, vEdge + (b - 0.5) * 0.12);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.84, 0.78), foam * 0.6);
+  diffuseColor.rgb += mix(vec3(0.24, 0.34, 0.52), vec3(0.42, 0.26, 0.18), uWarm * 0.65) * caustic * 0.55;
+  float foam = smoothstep(0.88, 0.98, vEdge + (b - 0.5) * 0.12);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.84, 0.72), foam * 0.78);
 }`;
 
 export class Spring {
@@ -382,7 +382,7 @@ export class Spring {
       fragmentShader: `varying vec2 v; varying float vV; uniform sampler2D uNoise; uniform float t; uniform vec3 uL;
         void main(){ float n = texture2D(uNoise, vec2(v.x * 0.35, v.y * 0.10 - t * 0.22)).b; float m = texture2D(uNoise, vec2(v.x * 0.8, v.y * 0.3 - t * 0.5)).b;
         float w = smoothstep(0.35, 0.75, n * 0.6 + m * 0.5); float e = smoothstep(0.0, 0.18, v.x) * smoothstep(1.0, 0.82, v.x);
-        vec3 c = mix(vec3(0.16,0.36,0.36), vec3(0.85,0.95,0.95), w * mix(0.95, 0.35, vV)) * uL; gl_FragColor = vec4(c, e * mix(0.45 + w * 0.5, 0.8, vV)); }`,
+        vec3 c = mix(vec3(0.12,0.22,0.40), vec3(0.90,0.84,0.72), w * mix(0.95, 0.35, vV)) * uL; gl_FragColor = vec4(c, e * mix(0.5 + w * 0.5, 0.84, vV)); }`,
     });
     const f = new THREE.Mesh(merge(strips), this.falls);
     f.renderOrder = 3;

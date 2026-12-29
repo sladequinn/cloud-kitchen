@@ -377,40 +377,64 @@ export class Cook {
     }
     this.braids = [];
 
-    // ---- 1. Pleated pollera skirt + petticoat + woven hem
-    const skirtG = lathe([[0.132, 0.16], [0.162, 0.06], [0.245, -0.14], [0.33, -0.37], [0.342, -0.43], [0.315, -0.42]], 36);
+    // ---- 1. Pleated pollera skirt + petticoat + woven hem (all parented in skirtWrap so motion/scaling never clips)
+    const skirtProfile: [number, number][] = [
+      [0.132, 0.16],
+      [0.162, 0.06],
+      [0.245, -0.14],
+      [0.33, -0.37],
+      [0.342, -0.43],
+      [0.315, -0.42],
+    ];
+    const skirtRadiusAtY = (y: number): number => {
+      for (let k = 0; k < skirtProfile.length - 2; k++) {
+        const [r0, y0] = skirtProfile[k]!;
+        const [r1, y1] = skirtProfile[k + 1]!;
+        if (y <= y0 && y >= y1) return lerp(r0, r1, clamp((y0 - y) / Math.max(y0 - y1, 1e-4)));
+      }
+      return y > 0.16 ? 0.132 : 0.342;
+    };
+    const pleatAt = (a: number, y: number) => {
+      const d = clamp((0.16 - y) / 0.58);
+      return Math.sin(a * 14) * 0.052 * d + Math.cos(a * 7) * 0.015 * d;
+    };
+
+    const skirtG = lathe(skirtProfile, 36);
     const sp = skirtG.attributes.position!;
     for (let i = 0; i < sp.count; i++) {
       const a = Math.atan2(sp.getZ(i), sp.getX(i));
-      const d = clamp((0.16 - sp.getY(i)) / 0.58);
-      const pleat = Math.sin(a * 14) * 0.052 * d + Math.cos(a * 7) * 0.015 * d;
+      const pleat = pleatAt(a, sp.getY(i));
       sp.setXYZ(i, sp.getX(i) * (1 + pleat), sp.getY(i), sp.getZ(i) * (1 + pleat) * 0.94);
     }
     skirtG.computeVertexNormals();
     mesh(paint(skirtG, outPal.skirt, 0.18), this.plain, this.skirtWrap);
 
-    const petticoat = lathe([[0.295, -0.37], [0.322, -0.455], [0.3, -0.45]], 32);
-    mesh(paint(petticoat, outPal.petticoat, 0.14), this.plain, this.torsoLook);
+    // Petticoat tucked cleanly inside the skirt's oval Z-profile so it peeks below the hem without poking out.
+    const petticoat = lathe([[0.274, -0.37], [0.296, -0.458], [0.278, -0.454]], 32);
+    const pp = petticoat.attributes.position!;
+    for (let i = 0; i < pp.count; i++) pp.setZ(i, pp.getZ(i) * 0.94);
+    petticoat.computeVertexNormals();
+    mesh(paint(petticoat, outPal.petticoat, 0.14), this.plain, this.skirtWrap);
 
-    const hem = lathe([[0.292, -0.27], [0.333, -0.365], [0.348, -0.428]], 36);
+    // Woven hem hugs the exact pleated skirt surface with clean +0.009 radial clearance so zero Z-fighting occurs.
+    const hem = lathe([[0.302, -0.27], [0.341, -0.365], [0.354, -0.428]], 36);
     const hp0 = hem.attributes.position!;
     for (let i = 0; i < hp0.count; i++) {
       const a = Math.atan2(hp0.getZ(i), hp0.getX(i));
-      const d = clamp((0.16 - hp0.getY(i)) / 0.58);
-      const pleat = Math.sin(a * 14) * 0.052 * d + Math.cos(a * 7) * 0.015 * d;
+      const pleat = pleatAt(a, hp0.getY(i));
       hp0.setXYZ(i, hp0.getX(i) * (1 + pleat), hp0.getY(i), hp0.getZ(i) * (1 + pleat) * 0.94);
     }
     hem.computeVertexNormals();
-    mesh(hem, cloth(15, 5, 0.35), this.torsoLook);
+    mesh(hem, cloth(15, 5, 0.35), this.skirtWrap);
 
     // ---- 2. Chumpi waist belt, bodice & collar
     const sash = lathe([[0.139, 0.185], [0.146, 0.145], [0.155, 0.095]], 24);
     mesh(sash, cloth(37, 3, 0.35), this.torsoLook);
     const tie = merge([
-      paint(at(softBox(0.032, 0.22, 0.01, 0.2, 2), 0.155, 0.01, 0.075, 0.08, 0.4, 0.18), outPal.tieA, 0.1),
-      paint(at(softBox(0.028, 0.18, 0.01, 0.2, 2), 0.142, 0.025, 0.095, 0.1, 0.55, 0.1), outPal.tieB, 0.1),
+      paint(at(softBox(0.032, 0.2, 0.01, 0.2, 2), 0.178, 0.045, 0.095, 0.08, 0.42, 0.32), outPal.tieA, 0.1),
+      paint(at(softBox(0.028, 0.165, 0.01, 0.2, 2), 0.164, 0.06, 0.114, 0.1, 0.56, 0.24), outPal.tieB, 0.1),
     ]);
-    mesh(tie, this.plain, this.torsoLook);
+    mesh(tie, this.plain, this.skirtWrap);
 
     const bodice = lathe([[0.052, 0.57], [0.11, 0.55], [0.168, 0.48], [0.162, 0.34], [0.132, 0.19], [0.14, 0.12]], 24);
     const bp = bodice.attributes.position!;
@@ -421,51 +445,52 @@ export class Cook {
     const collar = lathe([[0.068, 0.578], [0.095, 0.555], [0.088, 0.535]], 20);
     mesh(paint(collar, outPal.collar, 0.08), this.plain, this.torsoLook);
 
-    // ---- 3. Apron variants
+    // ---- 3. Apron variants (parented in skirtWrap and draped cleanly outside the skirt's maximum pleat radius)
+    const apronPoint = (x: number, yLocal: number, lift = 0): [number, number, number] => {
+      const a = x / 0.23;
+      const d = clamp((0.16 - yLocal) / 0.58);
+      const baseR = skirtRadiusAtY(yLocal) * (1 + 0.072 * d) + 0.015 + lift;
+      return [Math.sin(a) * baseR, yLocal, Math.cos(a) * baseR * 0.94];
+    };
     if (look.apron !== 'none') {
-      const apron = new THREE.PlaneGeometry(0.3, 0.5, 10, 10);
+      const apron = new THREE.PlaneGeometry(0.3, 0.5, 14, 12);
       const ap = apron.attributes.position!;
       for (let i = 0; i < ap.count; i++) {
-        const x = ap.getX(i);
-        const y = ap.getY(i);
-        const d = clamp(0.5 - y / 0.5);
-        const r = lerp(0.146, 0.315, d) + 0.01;
-        const a = x / 0.22;
-        ap.setXYZ(i, Math.sin(a) * r, y - 0.09, Math.cos(a) * r * 0.94);
+        const [px, py, pz] = apronPoint(ap.getX(i), ap.getY(i) - 0.09, 0);
+        ap.setXYZ(i, px, py, pz);
       }
       apron.computeVertexNormals();
       const apronCol = look.apron === 'neon' ? 0x16a7a5 : look.apron === 'embroidered' ? 0xf4ead3 : 0xeee3cb;
-      mesh(paint(apron, apronCol, 0.09), surf({ kind: 'plain', color: 0xffffff, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), this.torsoLook);
+      mesh(paint(apron, apronCol, 0.09), surf({ kind: 'plain', color: 0xffffff, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), this.skirtWrap);
 
       if (look.apron === 'embroidered') {
-        const trim = new THREE.PlaneGeometry(0.29, 0.075, 10, 2);
+        const trim = new THREE.PlaneGeometry(0.292, 0.075, 14, 3);
         const tp = trim.attributes.position!;
         for (let i = 0; i < tp.count; i++) {
-          const x = tp.getX(i);
-          const y = tp.getY(i);
-          const d = clamp(0.84 - y / 0.5);
-          const r = lerp(0.146, 0.315, d) + 0.015;
-          const a = x / 0.22;
-          tp.setXYZ(i, Math.sin(a) * r, y - 0.29, Math.cos(a) * r * 0.94);
+          const [px, py, pz] = apronPoint(tp.getX(i), tp.getY(i) - 0.29, 0.005);
+          tp.setXYZ(i, px, py, pz);
         }
         trim.computeVertexNormals();
-        mesh(trim, cloth(23, 2, 0.45, TEXTILE_PALETTES['weaver-gold']), this.torsoLook);
+        mesh(trim, cloth(23, 2, 0.45, TEXTILE_PALETTES['weaver-gold']), this.skirtWrap);
       } else if (look.apron === 'neon') {
-        const trim = new THREE.PlaneGeometry(0.29, 0.06, 10, 2);
+        const trim = new THREE.PlaneGeometry(0.292, 0.06, 14, 3);
         const tp = trim.attributes.position!;
         for (let i = 0; i < tp.count; i++) {
-          const x = tp.getX(i);
-          const y = tp.getY(i);
-          const d = clamp(0.86 - y / 0.5);
-          const r = lerp(0.146, 0.315, d) + 0.015;
-          const a = x / 0.22;
-          tp.setXYZ(i, Math.sin(a) * r, y - 0.295, Math.cos(a) * r * 0.94);
+          const [px, py, pz] = apronPoint(tp.getX(i), tp.getY(i) - 0.295, 0.005);
+          tp.setXYZ(i, px, py, pz);
         }
         trim.computeVertexNormals();
-        mesh(paint(trim, 0xff3d9a, 0.05), surf({ kind: 'plain', color: 0xffffff, vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }), this.torsoLook);
+        mesh(paint(trim, 0xff3d9a, 0.05), surf({ kind: 'plain', color: 0xffffff, vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }), this.skirtWrap);
       }
       const pocketPal = look.apron === 'neon' ? ['#ff3d9a', '#ffe14a', '#5b2a9d', '#16a7a5'] : shawlPal;
-      mesh(at(new THREE.PlaneGeometry(0.16, 0.1, 6, 1), 0, 0, 0), cloth(37, 1, 0.4, pocketPal), this.torsoLook).position.set(0, -0.14, 0.285);
+      const pocket = new THREE.PlaneGeometry(0.15, 0.095, 8, 4);
+      const pk = pocket.attributes.position!;
+      for (let i = 0; i < pk.count; i++) {
+        const [px, py, pz] = apronPoint(pk.getX(i), pk.getY(i) - 0.14, 0.007);
+        pk.setXYZ(i, px, py, pz);
+      }
+      pocket.computeVertexNormals();
+      mesh(pocket, cloth(37, 1, 0.4, pocketPal), this.skirtWrap);
     }
 
     // ---- 4. Lliclla shawl + Tupu brooch pin
@@ -819,10 +844,17 @@ export class Cook {
     this.head.rotation.z = Math.sin(time * 0.7) * 0.02;
     this.legs.forEach((l, i) => {
       const q = Math.sin(p + (i ? Math.PI : 0));
-      l.hip.rotation.x = -q * 0.58 * w - kneel * (i ? 1.35 : 0.2) - sit * 1.45 - pet * (i ? 1.2 : 0.2);
-      l.knee.rotation.x = Math.max(0, Math.cos(p + (i ? Math.PI : 0))) * 0.82 * w + kneel * 1.5 + sit * 1.45 + pet * 1.3;
+      l.hip.rotation.x = -q * 0.48 * w - kneel * (i ? 1.25 : 0.2) - sit * 1.38 - pet * (i ? 1.15 : 0.2);
+      l.knee.rotation.x = Math.max(0, Math.cos(p + (i ? Math.PI : 0))) * 0.72 * w + kneel * 1.45 + sit * 1.38 + pet * 1.25;
     });
-    this.skirtWrap.scale.set(1 + w * 0.03, 1, 1 + Math.abs(sw) * 0.09 * w + sit * 0.15 + kneel * 0.1);
+    // Keep the entire pollera ensemble draped cleanly over her thighs/knees while walking, sitting, or kneeling.
+    this.skirtWrap.rotation.x = -sit * 0.24 - kneel * 0.28 - pet * 0.2;
+    this.skirtWrap.position.z = sit * 0.055 + kneel * 0.045 + pet * 0.03;
+    this.skirtWrap.scale.set(
+      1 + w * 0.035 + sit * 0.08 + kneel * 0.06,
+      1,
+      1 + Math.abs(sw) * 0.095 * w + sit * 0.26 + kneel * 0.22 + pet * 0.14,
+    );
     if (this.digTimer > 0) this.digTimer = Math.max(0, this.digTimer - dt);
     if (this.netTimer > 0) this.netTimer = Math.max(0, this.netTimer - dt);
     this.digActive = damp(this.digActive, this.digTimer > 0 && kneel > 0.2 ? 1 : 0, 7, dt);

@@ -36,7 +36,7 @@ export interface PlayOpts {
 }
 
 export const SOUND_EVENTS = [
-  'dig', 'pop', 'pluck', 'plant', 'step-stone', 'step-grass',
+  'dig', 'pop', 'pluck', 'plant', 'step-stone', 'step-wood', 'step-earth', 'step-grass',
   'peel', 'chop', 'sizzle', 'stir', 'pour', 'serve',
   'lantern', 'bell', 'spirit-arrive', 'blessing', 'discover', 'ui',
   'alpaca-hum', 'llama-hum', 'vizcacha-chirp', 'capybara-purr', 'hummingbird',

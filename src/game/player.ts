@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { angleDelta, clamp, damp } from '../core/math';
 import type { Input } from '../core/input';
-import { ALL_STAIRS, BOXES, FLYING, FLY_SPACING, GATE, groundAt, inExpandedArea, LEVELS, OBSTACLES, onBridge, onCrest, onDeck, onSaltPans, onSummitStair, onWaystation, pathDistance, sAt, SPRING, SPRING_Y, wildness } from '../world/layout';
+import { ALL_STAIRS, bedMask, BOXES, COURTYARD, FLYING, FLY_DEPTH, FLY_SPACING, GATE, groundAt, inExpandedArea, LEVELS, OBSTACLES, onBridge, onCrest, onDeck, onSaltPans, onSummitStair, onWaystation, pathDistance, sAt, SPRING, SPRING_Y, wildness, zAt } from '../world/layout';
 import type { Cook } from './cook';
 import type { Env } from './env';
 import { WALKERS, type Walker } from './nav';
@@ -192,7 +192,7 @@ export class Player {
         this.pos.y = gNow;
         this.air = false;
         this.lean = 0;
-        env.play('step-grass', { gain: 1.3 });
+        env.play(this.surfaceSound(this.pos.x, this.pos.z), { gain: 1.3 });
         env.par.burst(7, () => ({ pos: this.pos, spread: 0.2, size: 0.26, grow: 0.4, life: 0.7, alpha: 0.13, color: 0xb9a37c }));
       }
     } else this.pos.y = damp(this.pos.y, g, 18, dt);
@@ -202,19 +202,39 @@ export class Player {
       this.stepAt += this.speed * dt;
       if (this.stepAt > 1.05) {
         this.stepAt = 0;
-        const stone =
-          onDeck(this.pos.x, this.pos.z) ||
-          onBridge(this.pos.x, this.pos.z) ||
-          onWaystation(this.pos.x, this.pos.z) ||
-          onSaltPans(this.pos.x, this.pos.z) ||
-          onCrest(this.pos.x, this.pos.z) ||
-          onSummitStair(this.pos.x, this.pos.z) ||
-          pathDistance(this.pos.x, this.pos.z) < 1.2;
-        env.play(stone ? 'step-stone' : 'step-grass', { gain: 0.5 });
+        env.play(this.surfaceSound(this.pos.x, this.pos.z), { gain: 0.56 });
         if (wade) env.par.burst(6, () => ({ pos: this.pos.clone().setY(SPRING_Y + 0.03), spread: 0.15, size: 0.045, life: 0.5, alpha: 0.6, kind: 1, gravity: 5, color: 0xd6f2ec, vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 1.1, (Math.random() - 0.5) * 1.2) }));
       }
     }
     this.sync(dt);
+  }
+
+  /** Picks the footstep sound for the exact surface underfoot: wood planks, cut stone, tilled earth, or highland turf. */
+  private surfaceSound(x: number, z: number): 'step-wood' | 'step-stone' | 'step-earth' | 'step-grass' {
+    // 1. Timber surfaces: kitchen raised plank deck & Q'eswachaka cedar-plank suspension bridge.
+    if (onDeck(x, z) || onBridge(x, z)) return 'step-wood';
+    // 2. Cut stone & flagstone surfaces: stairs, flying steps, courtyard patio, waystation, salt pans, summit, paths.
+    const onCourtyard = Math.hypot(x - COURTYARD.x, z - COURTYARD.z) <= COURTYARD.r + 0.18;
+    const onFlying = FLYING.some((f) => {
+      const run = (x - f.x0) * f.dir;
+      if (run < -0.1 || run > f.n * FLY_SPACING + 0.1) return false;
+      const zw = zAt(LEVELS[f.boundary]!.front, x);
+      return z >= zw - 0.1 && z <= zw + FLY_DEPTH + 0.1;
+    });
+    if (
+      this.onStairs ||
+      onFlying ||
+      onCourtyard ||
+      onWaystation(x, z) ||
+      onSaltPans(x, z) ||
+      onCrest(x, z) ||
+      pathDistance(x, z) < 1.15
+    ) {
+      return 'step-stone';
+    }
+    // 3. Cultivated dark earth beds & loose dirt shoulders vs highland meadow turf.
+    if (bedMask(x, z) > 0.2 || wildness(x, z) > 0.18 || pathDistance(x, z) < 1.65) return 'step-earth';
+    return 'step-grass';
   }
 
   sync(_dt: number, _snap = false) {

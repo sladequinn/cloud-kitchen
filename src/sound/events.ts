@@ -143,25 +143,57 @@ export const EVENTS: Record<SoundEvent, EventDef> = {
   },
 
   'step-stone': {
-    level: -31, air: 0.08, ready: 5,
-    render: (sr, rng) => mono(sr, 0.34, (b) => {
-      const toe = rng.range(0.055, 0.09);
-      addDrop(b, sr, 0.002, rng.range(210, 270), 130, 0.01, 0.2, 0.05, 0.0015);
-      addNoise(b, sr, rng, 0, 0.03, { freq: rng.lrange(600, 1300), q: 0.6, amp: 0.7, env: swell(0.05, 3) });
-      addScrape(b, sr, rng, 0.015, toe + 0.06, rng.range(1000, 1700), rng.range(1300, 2300), rng.range(0.03, 0.11), 0.9, swell(0.4, 1.3));
-      addNoise(b, sr, rng, toe, 0.026, { freq: rng.lrange(500, 1100), q: 0.6, amp: rng.range(0.2, 0.55), env: swell(0.08, 3) });
-      if (rng.chance(0.4)) addMode(b, sr, toe + rng.range(0, 0.06), rng.range(2200, 3400), 0.07, 0.025);
+    level: -30, air: 0.09, ready: 5,
+    render: (sr, rng) => mono(sr, 0.32, (b) => {
+      // Crisp hard mineral heel click + fine stone grit scrape + lighter toe tap.
+      const toe = rng.range(0.052, 0.084);
+      addDrop(b, sr, 0.001, rng.range(290, 380), 155, 0.008, 0.24, 0.04, 0.001);
+      addMode(b, sr, 0.002, rng.range(1150, 1650), 0.16, 0.022);
+      addNoise(b, sr, rng, 0, 0.022, { freq: rng.lrange(950, 1900), q: 0.75, amp: 0.78, env: swell(0.04, 3.2) });
+      addScrape(b, sr, rng, 0.012, toe + 0.045, rng.range(1300, 2000), rng.range(1600, 2600), rng.range(0.03, 0.09), 0.85, swell(0.35, 1.4));
+      addNoise(b, sr, rng, toe, 0.02, { freq: rng.lrange(850, 1650), q: 0.75, amp: rng.range(0.24, 0.56), env: swell(0.06, 3.2) });
+      if (rng.chance(0.45)) addMode(b, sr, toe + rng.range(0, 0.04), rng.range(2400, 3600), 0.085, 0.02);
+    }),
+  },
+
+  'step-wood': {
+    level: -29.5, air: 0.06, ready: 5,
+    render: (sr, rng) => mono(sr, 0.36, (b) => {
+      // Hollow resonant cedar plank thud + warm wooden board body + quick toe tap + occasional dry plank creak.
+      const toe = rng.range(0.058, 0.092);
+      const boardSize = rng.range(1.25, 1.65);
+      addDrop(b, sr, 0.002, rng.range(145, 185), rng.range(76, 98), 0.015, 0.34, 0.075, 0.002);
+      addWood(b, sr, rng, 0.002, 0.52, boardSize, rng.range(0.85, 1.25));
+      addNoise(b, sr, rng, 0.001, 0.024, { freq: rng.lrange(420, 820), q: 0.9, amp: 0.42, env: swell(0.05, 3) });
+      addWood(b, sr, rng, toe, rng.range(0.22, 0.38), boardSize * 0.88, rng.range(0.65, 0.95));
+      addNoise(b, sr, rng, toe, 0.018, { freq: rng.lrange(520, 980), q: 0.8, amp: rng.range(0.18, 0.34), env: swell(0.06, 3) });
+      if (rng.chance(0.35)) {
+        addScrape(b, sr, rng, 0.025, rng.range(0.08, 0.14), rng.range(260, 440), rng.range(360, 620), 0.06, 0.92, swell(0.35, 1.6));
+      }
+    }),
+  },
+
+  'step-earth': {
+    level: -31, air: 0.03, ready: 5,
+    render: (sr, rng) => mono(sr, 0.4, (b) => {
+      // Soft muffled loamy thump + dry volcanic dirt compression + tumbling soil crumbs.
+      const toe = rng.range(0.065, 0.105);
+      addDrop(b, sr, 0.008, rng.range(115, 148), rng.range(64, 82), 0.02, 0.28, 0.085, 0.005);
+      addNoise(b, sr, rng, 0.004, 0.075, { type: 'lp', freq: rng.range(420, 640), amp: 0.32, env: swell(0.16, 2.2) });
+      addScrape(b, sr, rng, 0.01, rng.range(0.11, 0.17), rng.range(480, 760), rng.range(780, 1250), 0.16, 0.78, swell(0.25, 1.5));
+      addCrumbs(b, sr, rng, 0.018, rng.range(0.18, 0.27), rng.int(22, 34), 0.22);
+      addNoise(b, sr, rng, toe, 0.045, { type: 'lp', freq: rng.range(520, 780), amp: 0.18, env: swell(0.18, 2.2) });
     }),
   },
 
   'step-grass': {
     level: -33, air: 0.03, ready: 5,
     render: (sr, rng) => mono(sr, 0.42, (b) => {
-      addDrop(b, sr, 0.012, rng.range(130, 165), 90, 0.014, 0.16, 0.07, 0.005);
-      addNoise(b, sr, rng, 0.005, 0.07, { type: 'lp', freq: 520, amp: 0.16, env: swell(0.2, 2) });
-      addScrape(b, sr, rng, 0, rng.range(0.16, 0.25), rng.range(1000, 1600), rng.range(1500, 2600), 0.15, 0.8, swell(rng.range(0.2, 0.5), 1.6));
+      addDrop(b, sr, 0.012, rng.range(125, 155), 82, 0.016, 0.18, 0.075, 0.005);
+      addNoise(b, sr, rng, 0.005, 0.07, { type: 'lp', freq: 500, amp: 0.18, env: swell(0.2, 2) });
+      addScrape(b, sr, rng, 0, rng.range(0.16, 0.25), rng.range(1000, 1600), rng.range(1500, 2600), 0.14, 0.8, swell(rng.range(0.2, 0.5), 1.6));
       scatter(rng, 0, 0.28, 24, swell(0.25, 1.2), (t) =>
-        addGrain(b, sr, rng, t, rng.lrange(0.004, 0.016), rng.lrange(900, 3400), rng.lrange(0.05, 0.25), 0.8));
+        addGrain(b, sr, rng, t, rng.lrange(0.004, 0.016), rng.lrange(900, 3400), rng.lrange(0.05, 0.22), 0.8));
     }),
   },
 

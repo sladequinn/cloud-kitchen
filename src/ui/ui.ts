@@ -96,7 +96,7 @@ export class UI {
 
   constructor(root: HTMLElement) {
     this.root = root;
-    const svg = html(`<svg viewBox="0 0 66 40"><path d="M4 34 A29 29 0 0 1 62 34" fill="none" stroke="#f6ead0" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1 5.4"/><path d="M1 37 L18 30 L27 34 L41 26 L65 37" fill="none" stroke="#f6ead0" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle r="6.5" fill="#ffc34d"/></svg>`);
+    const svg = html(`<svg viewBox="0 0 66 40"><path d="M4 34 A29 29 0 0 1 62 34" fill="none" stroke="#efe2c4" stroke-width="2.6" stroke-dasharray="3 4"/><path d="M1 37 L18 28 L27 33 L41 24 L65 37 Z" fill="#131722" stroke="#efe2c4" stroke-width="2.4" stroke-linejoin="miter"/><circle r="6.8" fill="#c9682e" stroke="#131722" stroke-width="2.2"/></svg>`);
     this.sunMark = svg.querySelector('circle')!;
     this.dial.append(svg, this.dialText);
     const corner = h('div', 'corner', button('', 'Journal', () => this.openJournal(), 'J'), button('', 'Settings', () => this.openSettings(), 'Esc'));
@@ -126,7 +126,7 @@ export class UI {
     const k = `${day}|${season.id}|${sub}|${night}`;
     if (k === this.dialKey) return;
     this.dialKey = k;
-    this.sunMark.setAttribute('fill', night ? '#dfe4ff' : '#ffc34d');
+    this.sunMark.setAttribute('fill', night ? '#efe2c4' : '#c9682e');
     this.dialText.replaceChildren(h('b', '', `Day ${day}`), h('span', '', `${season.name} · ${sub}`));
   }
   setBasket(s: GameState) {

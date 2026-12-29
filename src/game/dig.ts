@@ -392,7 +392,7 @@ export class Dig implements Activity {
         kind: 2,
         alpha: 1,
         life: 1.8,
-        color: 0xffe17a,
+        color: Math.random() < 0.55 ? 0xffdd1a : 0xb82eff,
         vel: new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.7 + Math.random() * 0.7, (Math.random() - 0.5) * 0.9),
         drag: 0.7,
       }));

@@ -129,11 +129,15 @@ function emoteTexture(kind: EmoteKind): THREE.CanvasTexture {
   const g = c.getContext('2d')!;
   g.clearRect(0, 0, 128, 128);
 
-  // Soft parchment speech-bubble medallion behind the icon.
+  // Woodblock-inked riso paper speech medallion behind the icon.
   g.save();
-  g.fillStyle = 'rgba(252, 244, 224, 0.94)';
-  g.strokeStyle = 'rgba(72, 46, 28, 0.85)';
-  g.lineWidth = 5;
+  g.fillStyle = '#141824';
+  g.beginPath();
+  g.arc(68, 64, 44, 0, TAU);
+  g.fill();
+  g.fillStyle = '#efe2c4';
+  g.strokeStyle = '#141824';
+  g.lineWidth = 6;
   g.beginPath();
   g.arc(64, 60, 44, 0, TAU);
   g.fill();
@@ -150,7 +154,7 @@ function emoteTexture(kind: EmoteKind): THREE.CanvasTexture {
   g.save();
   g.translate(64, 60);
   if (kind === 'heart') {
-    g.fillStyle = '#d63358';
+    g.fillStyle = '#b51932';
     g.beginPath();
     g.moveTo(0, 22);
     g.bezierCurveTo(-28, 6, -32, -18, -14, -22);
@@ -158,13 +162,9 @@ function emoteTexture(kind: EmoteKind): THREE.CanvasTexture {
     g.bezierCurveTo(0, -14, 4, -24, 14, -22);
     g.bezierCurveTo(32, -18, 28, 6, 0, 22);
     g.fill();
-    g.fillStyle = 'rgba(255,235,230,0.65)';
-    g.beginPath();
-    g.arc(-11, -9, 5, 0, TAU);
-    g.fill();
   } else if (kind === 'music') {
-    g.fillStyle = '#246b78';
-    g.strokeStyle = '#246b78';
+    g.fillStyle = '#253f70';
+    g.strokeStyle = '#253f70';
     g.lineWidth = 7;
     g.lineCap = 'round';
     g.beginPath();
@@ -178,7 +178,7 @@ function emoteTexture(kind: EmoteKind): THREE.CanvasTexture {
     g.ellipse(12, 9, 9, 7, -0.35, 0, TAU);
     g.fill();
   } else if (kind === 'sparkle') {
-    g.fillStyle = '#e59c1e';
+    g.fillStyle = '#b82eff';
     const star = (ox: number, oy: number, r: number) => {
       g.beginPath();
       for (let i = 0; i < 8; i++) {
@@ -191,21 +191,20 @@ function emoteTexture(kind: EmoteKind): THREE.CanvasTexture {
       g.fill();
     };
     star(-4, 2, 24);
-    g.fillStyle = '#f5c74c';
-    star(18, -16, 11);
+    g.fillStyle = '#ffdd1a';
+    star(18, -16, 12);
   } else {
-    // idea / exclamation sparkle
-    g.fillStyle = '#d9721e';
+    g.fillStyle = '#c9682e';
     g.beginPath();
     g.arc(0, -8, 16, 0, TAU);
     g.fill();
-    g.fillStyle = '#f7d972';
+    g.fillStyle = '#ffdd1a';
     g.beginPath();
     g.arc(0, -10, 9, 0, TAU);
     g.fill();
-    g.fillStyle = '#6c4932';
+    g.fillStyle = '#141824';
     g.fillRect(-7, 10, 14, 10);
-    g.strokeStyle = '#e89c24';
+    g.strokeStyle = '#b51932';
     g.lineWidth = 4;
     g.lineCap = 'round';
     for (let i = 0; i < 5; i++) {
@@ -742,13 +741,12 @@ export class LivingWorld {
     const holder = new THREE.Group();
     holder.position.set(lx, ly + 0.24, lz);
 
-    const col = def.color;
     const mat = new THREE.MeshStandardMaterial({
-      color: col,
-      emissive: col,
-      emissiveIntensity: 0.35,
-      roughness: 0.32,
-      metalness: def.id === 'bell' ? 0.72 : 0.18,
+      color: 0xffdd1a,
+      emissive: 0xb82eff,
+      emissiveIntensity: 0.75,
+      roughness: 0.36,
+      metalness: def.id === 'bell' ? 0.72 : 0.25,
     });
 
     if (def.id === 'shuttle') {
@@ -768,12 +766,12 @@ export class LivingWorld {
     }
 
     this.lostHaloMat = new THREE.MeshBasicMaterial({
-      color: 0xffe484,
+      color: 0xffdd1a,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.75,
       side: THREE.DoubleSide,
     });
-    const halo = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.34, 24), this.lostHaloMat);
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.36, 24), this.lostHaloMat);
     halo.rotation.x = -Math.PI / 2;
     halo.position.y = -0.18;
     holder.add(halo);

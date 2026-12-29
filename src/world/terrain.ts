@@ -27,18 +27,23 @@ function groundMaterial(): THREE.MeshStandardMaterial {
         vec4 c = texture2D(uNoise, vP.xz * 0.9);
         vec4 fl = texture2D(uNoise, vP.xz * 0.115 + a.r * 0.012);
         vec4 bl = texture2D(uNoise, vP.xz * vec2(3.1, 1.3) + a.rg * 0.2);
-        vec3 grass = mix(vec3(0.062, 0.14, 0.03), vec3(0.205, 0.30, 0.07), a.r * 0.45 + c.b * 0.3 + bl.b * 0.42 - 0.06);
-        grass = mix(grass, vec3(0.40, 0.36, 0.13), smoothstep(0.52, 0.78, b.r) * 0.6);
-        grass = mix(grass, vec3(0.045, 0.13, 0.05), smoothstep(0.55, 0.8, b.b) * 0.4);
-        vec3 soil = mix(vec3(0.125, 0.062, 0.032), vec3(0.32, 0.185, 0.095), c.b * 0.55 + a.b * 0.45);
+        // Tactile risograph highland turf: slate-indigo shadows, weathered ochre grass, terracotta earth patches
+        vec3 grass = mix(vec3(0.068, 0.105, 0.130), vec3(0.225, 0.215, 0.135), a.r * 0.45 + c.b * 0.3 + bl.b * 0.42 - 0.06);
+        grass = mix(grass, vec3(0.46, 0.255, 0.115), smoothstep(0.48, 0.78, b.r) * 0.72);
+        grass = mix(grass, vec3(0.055, 0.088, 0.155), smoothstep(0.52, 0.80, b.b) * 0.50);
+        // Woodblock directional grass-blade carving stroke
+        grass *= 0.88 + smoothstep(0.3, 0.7, bl.b) * 0.22;
+        vec3 soil = mix(vec3(0.085, 0.042, 0.040), vec3(0.32, 0.135, 0.068), c.b * 0.55 + a.b * 0.45);
         float gap = smoothstep(0.05, 0.17, fl.g);
-        vec3 flag = mix(vec3(0.25, 0.235, 0.21), vec3(0.47, 0.44, 0.385), c.b * 0.35 + b.r * 0.5 + (fl.r - 0.5) * 0.4);
-        vec3 seam = mix(vec3(0.09, 0.13, 0.035), vec3(0.17, 0.12, 0.07), a.b);
+        // Deep obsidian slate flagstones with glacial-indigo highlight & dark ink seams
+        vec3 flag = mix(vec3(0.11, 0.13, 0.19), vec3(0.27, 0.31, 0.41), c.b * 0.35 + b.r * 0.5 + (fl.r - 0.5) * 0.4);
+        flag = mix(flag, vec3(0.34, 0.23, 0.15), smoothstep(0.62, 0.88, b.b) * 0.32);
+        vec3 seam = mix(vec3(0.048, 0.058, 0.095), vec3(0.22, 0.10, 0.06), a.b);
         flag = mix(seam, flag, gap);
         float pw = smoothstep(0.38, 0.62, vMask.x + (a.r - 0.5) * 0.55 + (fl.g - 0.4) * 0.25);
         float sw = smoothstep(0.35, 0.65, vMask.y + (a.b - 0.5) * 0.5);
         float rw = smoothstep(0.3, 0.7, vMask.w + (a.r - 0.5) * 0.6);
-        vec3 rock = mix(vec3(0.16, 0.15, 0.14), vec3(0.42, 0.395, 0.36), a.r * 0.7 + c.b * 0.35);
+        vec3 rock = mix(vec3(0.068, 0.082, 0.125), vec3(0.21, 0.26, 0.38), a.r * 0.7 + c.b * 0.35);
         vec3 col = mix(grass, rock, rw);
         col = mix(col, flag, pw);
         col = mix(col, soil, sw);
@@ -46,10 +51,10 @@ function groundMaterial(): THREE.MeshStandardMaterial {
         gH = mix(gH, c.b * 1.3 + a.b * 0.6, sw);
         #ifdef USE_FOG
         float wet = uAtmo[8].x * max(sw, pw * 0.8 + 0.1);
-        col *= 1.0 - wet * 0.45;
-        gR = mix(0.96, 0.32, wet * (0.6 + a.r * 0.6));
+        col *= 1.0 - wet * 0.42;
+        gR = mix(0.98, 0.65, wet * (0.6 + a.r * 0.6));
         #else
-        gR = 0.95;
+        gR = 0.98;
         #endif
         diffuseColor.rgb = col * vMask.z;
       }`,
@@ -205,9 +210,9 @@ export class Terrain {
     const buckets = new Map<string, { m: THREE.Matrix4[]; c: THREE.Color[] }>();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
-    const warm = new THREE.Color(0x9d8f7c);
-    const cool = new THREE.Color(0x7c7f82);
-    const pale = new THREE.Color(0xb9ab94);
+    const warm = new THREE.Color(0x6c594a);
+    const cool = new THREE.Color(0x3a465f);
+    const pale = new THREE.Color(0x7c869c);
     const put = (x: number, y: number, z: number, w: number, h: number, d: number, ry: number, tilt = 0.05) => {
       e.set((r() - 0.5) * tilt, ry + (r() - 0.5) * tilt * 1.5, (r() - 0.5) * tilt * 1.4);
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromEuler(e), new THREE.Vector3(w, h, d));
@@ -315,7 +320,7 @@ export class Terrain {
           const w = (c - a) * st.w;
           const g = softBox(w * 1.015, 0.36, st.run * 1.3, 0.1, 2, 0.12, Math.floor(r() * 50));
           at(g, st.x - st.w / 2 + a * st.w + w / 2 + drift, y - 0.17 + (r() - 0.5) * 0.02, z, (r() - 0.5) * 0.05, 0, (r() - 0.5) * 0.02);
-          paint(g, new THREE.Color(0xa99b86).lerp(new THREE.Color(0x80817f), r()).multiplyScalar(0.72 + r() * 0.3), 0.15, k);
+          paint(g, new THREE.Color(0x6e6052).lerp(new THREE.Color(0x3f4c66), r()).multiplyScalar(0.72 + r() * 0.3), 0.15, k);
           list.push(g);
           a = c;
         }
@@ -327,7 +332,7 @@ export class Terrain {
           const y = st.low + (1 - t) * (st.high - st.low);
           const g = softBox(0.4 + r() * 0.1, 0.62 + r() * 0.12, 0.66, 0.2, 2, 0.25, Math.floor(r() * 50));
           at(g, st.x + side * (st.w / 2 + 0.17), y + 0.02, st.zTop + t * st.len, (r() - 0.5) * 0.12, Math.atan2(st.high - st.low, st.len) * 0.85);
-          paint(g, new THREE.Color(0x988b78).lerp(new THREE.Color(0x767a7c), r()).multiplyScalar(0.66 + r() * 0.3), 0.15, k);
+          paint(g, new THREE.Color(0x5d5248).lerp(new THREE.Color(0x36425a), r()).multiplyScalar(0.68 + r() * 0.3), 0.15, k);
           list.push(g);
         }
         BOXES.push({
@@ -408,7 +413,7 @@ export class Terrain {
         const l = 0.3 + r() * 0.2;
         const g = softBox(along ? l : 0.2, 0.2 + r() * 0.08, along ? 0.2 : l, 0.5, 3, 0.26, Math.floor(r() * 90));
         at(g, x, y + 0.06, zAt(s, x), (r() - 0.5) * 0.5);
-        list.push(paint(g, new THREE.Color(0xa3957f).lerp(new THREE.Color(0x77797a), r()).multiplyScalar(0.7 + r() * 0.35), 0.1, 3));
+        list.push(paint(g, new THREE.Color(0x6b5c4d).lerp(new THREE.Color(0x3a465e), r()).multiplyScalar(0.7 + r() * 0.35), 0.1, 3));
       };
       for (let x = b.x0; x < b.x1; x += 0.4) {
         edge(x, b.s - BED_HALF - 0.08, true);
@@ -460,7 +465,7 @@ export class Terrain {
       const y = groundAt(x, z);
       const g = blob(s, 2, 0.24, 1.5, Math.floor(r() * 100));
       at(g, x, y + s * (0.62 - sink), z, r() * 6, 0, 0, [1 + r() * 0.35, 0.62 + r() * 0.3, 1 + r() * 0.3]);
-      list.push(paint(g, new THREE.Color(0x9a8d7b).lerp(new THREE.Color(0x74787b), r()).multiplyScalar(0.7 + r() * 0.35), 0.2, 5));
+      list.push(paint(g, new THREE.Color(0x5c534c).lerp(new THREE.Color(0x35425c), r()).multiplyScalar(0.68 + r() * 0.35), 0.2, 5));
       if (solid) OBSTACLES.push({ x, z, r: s * 1.02 });
     };
     const clearOfNewAreas = (x: number, z: number) =>

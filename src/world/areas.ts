@@ -55,7 +55,7 @@ export class WorldAreas {
   private flamesGroup = new THREE.Group();
   private courtyardGlowMat = glowMat(0xffbf66, 0);
   private waystationGlowMat = glowMat(0xffc36c, 0);
-  private sunStoneGlowMat = glowMat(0xffd778, 0.25);
+  private sunStoneGlowMat = glowMat(0xffdd1a, 0.65);
 
   private lucumaFruits = new THREE.Group();
   private saltMounds = new THREE.Group();
@@ -63,9 +63,6 @@ export class WorldAreas {
   private mailUnread = true;
   private mailAngle = 0;
 
-  private constellation = new THREE.Group();
-  private constellationLineMat: THREE.LineBasicMaterial;
-  private constellationStarMat: THREE.PointsMaterial;
   private attunedToday = false;
 
   private emberTimer = 0;
@@ -112,23 +109,6 @@ export class WorldAreas {
         }`,
     });
 
-    this.constellationLineMat = new THREE.LineBasicMaterial({
-      color: 0xffe4a0,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.constellationStarMat = new THREE.PointsMaterial({
-      color: 0xfff3d0,
-      size: 0.55,
-      sizeAttenuation: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-
     const b = new Builder();
 
     this.buildCourtyard(b, r, wood, stone, basalt, plain, rope);
@@ -139,7 +119,7 @@ export class WorldAreas {
     this.buildSummitCrest(b, r, wood, stone, basalt, plain);
 
     b.build(this.root);
-    this.root.add(this.fireLight, this.flamesGroup, this.lucumaFruits, this.saltMounds, this.mailFlag, this.constellation);
+    this.root.add(this.fireLight, this.flamesGroup, this.lucumaFruits, this.saltMounds, this.mailFlag);
   }
 
   // ---- 1. Starlight Courtyard & Firepit ----
@@ -386,13 +366,13 @@ export class WorldAreas {
       0.16,
       21,
     );
-    b.add(basalt, at(spire, sx, sy, sz0, 0, 0, 0, [1.0, 1.0, SKY_SPUR.rz / SKY_SPUR.rx]), 0x6f6860, 0.26);
+    b.add(basalt, at(spire, sx, sy, sz0, 0, 0, 0, [1.0, 1.0, SKY_SPUR.rz / SKY_SPUR.rx]), 0x303a50, 0.24);
 
-    // Emerald highland meadow plateau cap flush with SKY_SPUR.y.
+    // Highland meadow plateau cap flush with SKY_SPUR.y in weathered slate-ochre print tone.
     b.add(
       grass,
       at(new THREE.CylinderGeometry(SKY_SPUR.rx * 0.99, SKY_SPUR.rx * 1.01, 0.22, 30), sx, sy - 0.1, sz0, 0, 0, 0, [1, 1, SKY_SPUR.rz / SKY_SPUR.rx]),
-      0x587f3c,
+      0x4e523a,
       0.18,
     );
 
@@ -403,7 +383,7 @@ export class WorldAreas {
       const rx = sx + Math.cos(a) * (SKY_SPUR.rx - 0.25);
       const rz = sz0 + Math.sin(a) * (SKY_SPUR.rz - 0.25);
       const sc = 0.45 + r() * 0.4;
-      b.add(stone, at(blob(sc, 2, 0.26, 1.4, i + 90), rx, sy - 0.05, rz, r() * 3, 0, 0, [1.2, 0.55, 0.95]), 0x80796d, 0.2);
+      b.add(stone, at(blob(sc, 2, 0.26, 1.4, i + 90), rx, sy - 0.05, rz, r() * 3, 0, 0, [1.2, 0.55, 0.95]), 0x465168, 0.2);
     }
 
     // Two sculpted Lúcuma fruit trees with broad canopies & toggleable hanging fruits.
@@ -415,11 +395,11 @@ export class WorldAreas {
     for (const tr of trees) {
       const base = V(tr.x, sy - 0.05, tr.z);
       const fork = V(tr.x + tr.leanX, sy + tr.h * 0.52, tr.z + tr.leanZ);
-      b.add(wood, beam(base, fork, 0.24, 0.16, { sides: 8, bow: 0.04, seed: tr.seed }), 0x6f4b30, 0.24);
+      b.add(wood, beam(base, fork, 0.24, 0.16, { sides: 8, bow: 0.04, seed: tr.seed }), 0x7c3e26, 0.24);
       // Exposed roots hugging the grass.
       for (let k = 0; k < 4; k++) {
         const a = (k / 4) * TAU + tr.seed;
-        b.add(wood, beam(V(tr.x, sy + 0.18, tr.z), V(tr.x + Math.cos(a) * 0.58, sy - 0.05, tr.z + Math.sin(a) * 0.58), 0.11, 0.04, { sides: 5 }), 0x68452c);
+        b.add(wood, beam(V(tr.x, sy + 0.18, tr.z), V(tr.x + Math.cos(a) * 0.58, sy - 0.05, tr.z + Math.sin(a) * 0.58), 0.11, 0.04, { sides: 5 }), 0x6b3420);
       }
       // 4 spreading boughs + layered leafy dome puffs + hanging lúcuma fruits.
       for (let k = 0; k < 4; k++) {
@@ -429,31 +409,31 @@ export class WorldAreas {
           sy + tr.h * 0.86 + (k % 2) * 0.26,
           fork.z + Math.sin(a) * 1.15,
         );
-        b.add(wood, beam(fork, tip, 0.12, 0.055, { sides: 6, bow: 0.04, seed: tr.seed + k }), 0x6f4b30, 0.2);
-        // Broad leaf clusters.
+        b.add(wood, beam(fork, tip, 0.12, 0.055, { sides: 6, bow: 0.04, seed: tr.seed + k }), 0x7c3e26, 0.2);
+        // Broad leaf clusters in deep glacial-slate pine & ochre-olive.
         b.add(
           stillLeaf,
           at(blob(0.95 + (k % 2) * 0.18, 2, 0.24, 1.5, tr.seed * 5 + k), tip.x, tip.y + 0.25, tip.z, a, 0, 0, [1.22, 0.72, 1.18]),
-          k % 2 ? 0x3b6e34 : 0x4b803d,
+          k % 2 ? 0x263f4c : 0x3b534c,
           0.22,
         );
-        // Hanging oval green-gold Lúcuma fruits beneath each bough.
+        // Hanging Lúcuma fruits (rare orchard harvest highlighted in electric gold).
         for (let f = 0; f < 2; f++) {
           const fa = a + (f ? 0.55 : -0.45);
           const fx = fork.x + Math.cos(fa) * (0.72 + f * 0.35);
           const fz = fork.z + Math.sin(fa) * (0.72 + f * 0.35);
           const fy = tip.y - 0.22 - f * 0.08;
-          fruitBuilder.add(plain, beam(V(fx, fy + 0.14, fz), V(fx, fy + 0.05, fz), 0.008, 0.008, { sides: 4 }), 0x5c4629);
+          fruitBuilder.add(plain, beam(V(fx, fy + 0.14, fz), V(fx, fy + 0.05, fz), 0.008, 0.008, { sides: 4 }), 0x5c3624);
           fruitBuilder.add(
             plain,
             at(lathe([[0.005, 0], [0.068, 0.04], [0.082, 0.1], [0.055, 0.165], [0.004, 0.19]], 10), fx, fy - 0.12, fz),
-            f % 2 ? 0x8ea439 : 0xc7a334,
+            f % 2 ? 0xd87b2e : 0xffdd1a,
             0.15,
           );
         }
       }
       // Crown dome.
-      b.add(stillLeaf, at(blob(1.15, 2, 0.22, 1.4, tr.seed + 77), fork.x, sy + tr.h + 0.35, fork.z, 0, 0, 0, [1.25, 0.76, 1.2]), 0x457939, 0.2);
+      b.add(stillLeaf, at(blob(1.15, 2, 0.22, 1.4, tr.seed + 77), fork.x, sy + tr.h + 0.35, fork.z, 0, 0, 0, [1.25, 0.76, 1.2]), 0x2d484d, 0.2);
       OBSTACLES.push({ x: tr.x, z: tr.z, r: 0.42 });
     }
     fruitBuilder.build(this.lucumaFruits);
@@ -496,8 +476,8 @@ export class WorldAreas {
       const fx = sx + Math.cos(a) * dist;
       const fz = sz0 + Math.sin(a) * (dist * 0.85);
       if (Math.hypot(fx - gx, fz - gz) < 1.5) continue;
-      b.add(stillLeaf, at(blob(0.24, 1, 0.3, 2, i + 40), fx, sy + 0.12, fz, a, 0, 0, [1.2, 0.65, 1.2]), 0x4d7d38, 0.2);
-      b.add(plain, at(new THREE.SphereGeometry(0.07, 6, 5), fx + 0.05, sy + 0.28, fz), i % 2 ? 0xd9285b : 0xb586d6);
+      b.add(stillLeaf, at(blob(0.24, 1, 0.3, 2, i + 40), fx, sy + 0.12, fz, a, 0, 0, [1.2, 0.65, 1.2]), 0x2e4a4c, 0.2);
+      b.add(plain, at(new THREE.SphereGeometry(0.07, 6, 5), fx + 0.05, sy + 0.28, fz), i % 2 ? 0xc21936 : 0xd47230);
     }
   }
 
@@ -973,53 +953,6 @@ export class WorldAreas {
     ];
     this.root.add(new THREE.Mesh(merge(inlayGeos), this.sunStoneGlowMat));
     OBSTACLES.push({ x: sx, z: sz, r: 0.94 });
-
-    // Overhead Celestial Llama (Yacana) night-sky constellation high above the summit crest.
-    const cx = ix;
-    const cy = iy + 12.2;
-    const cz = iz - 10.5;
-    // Star nodes sketching the Andean Celestial Llama & baby llama walking across the dark sky.
-    const stars: THREE.Vector3[] = [
-      V(cx - 5.2, cy + 2.6, cz - 1.2), // 0: nose
-      V(cx - 3.9, cy + 3.4, cz - 0.8), // 1: head / Alpha Centauri eye
-      V(cx - 4.1, cy + 4.5, cz - 0.6), // 2: ear tip
-      V(cx - 2.6, cy + 1.8, cz - 0.4), // 3: neck
-      V(cx - 1.5, cy + 0.4, cz + 0.0), // 4: chest
-      V(cx + 0.6, cy + 0.9, cz + 0.2), // 5: back
-      V(cx + 2.8, cy + 0.6, cz + 0.0), // 6: rump
-      V(cx + 4.1, cy + 1.2, cz - 0.4), // 7: tail
-      V(cx - 1.9, cy - 2.1, cz + 0.3), // 8: front foot
-      V(cx - 0.4, cy - 1.8, cz + 0.2), // 9: second front foot
-      V(cx + 1.8, cy - 2.1, cz + 0.1), // 10: hind knee
-      V(cx + 3.1, cy - 2.4, cz - 0.2), // 11: hind foot
-      // Baby llama walking beneath her
-      V(cx + 0.2, cy - 0.6, cz + 0.8), // 12: cria head
-      V(cx + 0.9, cy - 1.3, cz + 0.8), // 13: cria body
-      V(cx + 1.5, cy - 2.2, cz + 0.7), // 14: cria hind
-    ];
-    const edges: [number, number][] = [
-      [0, 1], [1, 2], [1, 3], [3, 4], [4, 5], [5, 6], [6, 7],
-      [4, 8], [4, 9], [6, 10], [10, 11],
-      [12, 13], [13, 14],
-    ];
-    const linePos: number[] = [];
-    for (const [ia, ib] of edges) {
-      const a = stars[ia]!;
-      const c = stars[ib]!;
-      linePos.push(a.x, a.y, a.z, c.x, c.y, c.z);
-    }
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
-    this.constellation.add(new THREE.LineSegments(lineGeo, this.constellationLineMat));
-
-    const starPos: number[] = [];
-    for (const st of stars) starPos.push(st.x, st.y, st.z);
-    for (let k = 0; k < 22; k++) {
-      starPos.push(cx + (r() - 0.5) * 14, cy + (r() - 0.5) * 7.5, cz + (r() - 0.5) * 4);
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-    this.constellation.add(new THREE.Points(starGeo, this.constellationStarMat));
   }
 
   /** Syncs woven cushion textiles across the Courtyard and Sky-Spur Pavilion with kitchen decor. */
@@ -1062,11 +995,7 @@ export class WorldAreas {
     this.mailAngle = damp(this.mailAngle, targetFlag, 7, dt);
     this.mailFlag.rotation.z = this.mailAngle + (this.mailUnread ? Math.sin(time * 3.2) * 0.04 : 0);
 
-    // 4. Intihuatana Sun-Stone glow & overhead Celestial Llama constellation.
-    const starVis = clamp((night - 0.28) * 1.6 + (this.attunedToday ? 0.35 : 0), 0, 1);
-    this.constellation.visible = starVis > 0.01;
-    this.constellationLineMat.opacity = starVis * (0.42 + Math.sin(time * 1.3) * 0.08);
-    this.constellationStarMat.opacity = starVis * (0.85 + Math.sin(time * 2.1) * 0.12);
+    // 4. Intihuatana Sun-Stone solar glow.
     this.sunStoneGlowMat.emissiveIntensity = (this.attunedToday ? 1.85 : 0.35 + night * 0.8) * (0.9 + Math.sin(time * 1.9) * 0.1);
 
     // 5. Gentle rising sparks above the courtyard firepit.
@@ -1098,7 +1027,7 @@ export class WorldAreas {
           kind: 2,
           alpha: 0.85,
           life: 2.2,
-          color: 0xffe490,
+          color: Math.random() < 0.55 ? 0xffdd1a : 0xb82eff,
           vel: TMP_VEL,
           drag: 0.5,
         });

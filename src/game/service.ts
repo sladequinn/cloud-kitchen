@@ -246,7 +246,7 @@ export class Service {
         kind: 2,
         life: 2.1,
         alpha: 1,
-        color: 0xffe27a,
+        color: Math.random() < 0.55 ? 0xffdd1a : 0xb82eff,
         vel: new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.7),
         drag: 0.7,
       }));

@@ -18,14 +18,20 @@ void main() {
   vec3 c = mix(uHor, uMid, smoothstep(0.0, 0.22, y));
   c = mix(c, uTop, smoothstep(0.12, 0.75, y));
   float sd = max(dot(d, uSunDir), 0.0);
-  c += uSunCol * (pow(sd, 6.0) * 0.22 + pow(sd, 48.0) * 0.5) * uDisk;
-  c += uSunCol * smoothstep(0.99925, 0.9997, sd) * 14.0 * uDisk;
+  // Subtle woodblock propaganda radial sunbeams & stepped concentric halo
+  vec3 sRef = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.01)));
+  vec3 sUp = cross(sRef, uSunDir);
+  float sAng = atan(dot(d, sUp), dot(d, sRef));
+  float rays = smoothstep(0.15, 0.55, sin(sAng * 18.0 + uTime * 0.04)) * pow(sd, 3.2) * (1.0 - smoothstep(0.96, 0.996, sd));
+  float haloRing = smoothstep(0.955, 0.968, sd) * (1.0 - smoothstep(0.974, 0.982, sd));
+  c += uSunCol * (pow(sd, 6.0) * 0.22 + pow(sd, 48.0) * 0.45 + rays * 0.16 + haloRing * 0.28) * uDisk;
+  c += uSunCol * smoothstep(0.99915, 0.99965, sd) * 12.0 * uDisk;
   vec2 cu = d.xz / (y + 0.16);
   float ci = texture2D(uNoise, cu * vec2(0.055, 0.13) + vec2(uTime * 0.0007, 0.0)).r;
   float cj = texture2D(uNoise, cu * vec2(0.17, 0.42) - vec2(uTime * 0.0011, 0.0)).r;
-  float cirrus = smoothstep(0.50, 0.86, ci * 0.65 + cj * 0.45) * smoothstep(0.03, 0.25, y);
-  vec3 cc = mix(uHor * 1.12, uSunCol, 0.35 * uDisk) + uSunCol * pow(sd, 8.0) * 0.6 * uDisk;
-  c = mix(c, cc, cirrus * mix(0.62, 0.10, uStars));
+  float cirrus = smoothstep(0.48, 0.80, ci * 0.65 + cj * 0.45) * smoothstep(0.03, 0.25, y);
+  vec3 cc = mix(uHor * 1.08, uSunCol, 0.35 * uDisk) + uSunCol * pow(sd, 8.0) * 0.5 * uDisk;
+  c = mix(c, cc, cirrus * mix(0.58, 0.10, uStars));
   if (uStars > 0.01) {
     vec3 ax = normalize(vec3(0.55, 0.22, 0.62));
     float band = dot(d, ax);
@@ -60,13 +66,20 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
-/** The Yacana: the llama that Andean astronomers see in the dark dust of the Milky Way. */
-function yacana(): THREE.Mesh {
+interface YacanaRig {
+  group: THREE.Group;
+  cloudMat: THREE.ShaderMaterial;
+  lineMat: THREE.LineBasicMaterial;
+  starMat: THREE.PointsMaterial;
+}
+
+/** The Yacana: the llama that Andean astronomers see in the dark dust of the Milky Way, traced with rare-ink constellation stars way out in the skybox. */
+function yacana(): YacanaRig {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 256;
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.filter = 'blur(5px)';
+  g.filter = 'blur(7px)';
   g.fillStyle = '#fff';
   g.beginPath();
   g.ellipse(250, 130, 105, 42, 0.05, 0, TAU);
@@ -96,26 +109,123 @@ function yacana(): THREE.Mesh {
   g.lineTo(394, 16);
   g.stroke();
   const tex = new THREE.CanvasTexture(c);
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(190, 95),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { t: { value: tex }, a: { value: 0 }, time: { value: 0 } },
-      vertexShader: `varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `varying vec2 v; uniform sampler2D t; uniform float a, time;
-        void main(){ float m = texture2D(t, v).r; float e = smoothstep(0.1,0.45,m) * (1.0 - smoothstep(0.45,0.95,m));
-        float eye = smoothstep(0.018, 0.004, distance(v * vec2(2.0,1.0), vec2(1.62, 0.80))) * (0.8 + 0.2 * sin(time * 1.3));
-        vec3 c = mix(vec3(0.02,0.02,0.08), vec3(0.42,0.5,0.95), e) + eye * vec3(2.2,1.9,1.3);
-        gl_FragColor = vec4(c, max(max(m * 0.72, e * 0.55), eye) * a); }`,
-    }),
-  );
-  m.position.set(-70, 205, -330);
-  m.lookAt(0, 0, 0);
-  m.rotateZ(0.12);
-  m.renderOrder = -8;
-  m.visible = false;
-  return m;
+  const cloudMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { t: { value: tex }, a: { value: 0 }, time: { value: 0 } },
+    vertexShader: `varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 v; uniform sampler2D t; uniform float a, time;
+      void main(){
+        float m = texture2D(t, v).r;
+        float e = smoothstep(0.12, 0.48, m) * (1.0 - smoothstep(0.48, 0.92, m));
+        float eye = smoothstep(0.019, 0.004, distance(v * vec2(2.0, 1.0), vec2(1.59, 0.805))) * (0.82 + 0.18 * sin(time * 1.4));
+        vec3 dustCol = mix(vec3(0.015, 0.02, 0.055), vec3(0.24, 0.34, 0.68), e * 0.55);
+        vec3 col = dustCol + eye * vec3(2.4, 2.0, 0.45);
+        gl_FragColor = vec4(col, max(max(m * 0.64, e * 0.24), eye) * a);
+      }`,
+  });
+  const W = 190;
+  const H = 95;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, H), cloudMat);
+  plane.renderOrder = -8;
+
+  // Map Yacana canvas pixel coordinates directly onto the distant skybox plane so stars sit inside the llama with zero parallax drift.
+  const toPlane = (px: number, py: number): [number, number, number] => [
+    (px / 512 - 0.5) * W,
+    (0.5 - py / 256) * H,
+    0.8,
+  ];
+  const nodes: [number, number][] = [
+    [434, 56],  // 0: snout
+    [406, 50],  // 1: Alpha Centauri eye
+    [394, 18],  // 2: ear tip
+    [384, 88],  // 3: upper neck
+    [338, 124], // 4: chest
+    [296, 102], // 5: withers
+    [234, 98],  // 6: mid-back
+    [156, 122], // 7: rump / tail
+    [184, 148], // 8: hind hip
+    [166, 222], // 9: hind back foot
+    [194, 222], // 10: hind front foot
+    [314, 148], // 11: front shoulder
+    [294, 222], // 12: front back foot
+    [322, 222], // 13: front front foot
+    // Baby llama (cria) walking peacefully beneath her belly
+    [266, 180], // 14: cria head
+    [244, 194], // 15: cria body
+    [234, 220], // 16: cria hind foot
+    [262, 220], // 17: cria front foot
+  ];
+  const edges: [number, number][] = [
+    [0, 1], [1, 2], [1, 3], [3, 4], [4, 5], [5, 6], [6, 7],
+    [7, 8], [8, 9], [8, 10], [4, 11], [11, 12], [11, 13], [8, 11],
+    [14, 15], [15, 16], [15, 17],
+  ];
+  const linePos: number[] = [];
+  for (const [ia, ib] of edges) {
+    linePos.push(...toPlane(nodes[ia]![0], nodes[ia]![1]), ...toPlane(nodes[ib]![0], nodes[ib]![1]));
+  }
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
+  const lineMat = new THREE.LineBasicMaterial({
+    color: 0xb82eff,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const lines = new THREE.LineSegments(lineGeo, lineMat);
+  lines.renderOrder = -7;
+
+  // Crisp 4-point electric-gold star sprite for skybox constellation nodes.
+  const sc = document.createElement('canvas');
+  sc.width = 64;
+  sc.height = 64;
+  const sg = sc.getContext('2d')!;
+  const grad = sg.createRadialGradient(32, 32, 0, 32, 32, 28);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.25, 'rgba(255,238,145,0.85)');
+  grad.addColorStop(0.55, 'rgba(255,221,26,0.22)');
+  grad.addColorStop(1, 'rgba(255,221,26,0)');
+  sg.fillStyle = grad;
+  sg.fillRect(0, 0, 64, 64);
+  sg.fillStyle = '#ffffff';
+  sg.beginPath();
+  sg.moveTo(32, 4);
+  sg.quadraticCurveTo(35, 29, 60, 32);
+  sg.quadraticCurveTo(35, 35, 32, 60);
+  sg.quadraticCurveTo(29, 35, 4, 32);
+  sg.quadraticCurveTo(29, 29, 32, 4);
+  sg.closePath();
+  sg.fill();
+  const starTex = new THREE.CanvasTexture(sc);
+  starTex.needsUpdate = true;
+
+  const starPos: number[] = [];
+  for (const [px, py] of nodes) starPos.push(...toPlane(px, py));
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({
+    color: 0xffdd1a,
+    map: starTex,
+    size: 11.5,
+    sizeAttenuation: true,
+    transparent: true,
+    alphaTest: 0.04,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const stars = new THREE.Points(starGeo, starMat);
+  stars.renderOrder = -6;
+
+  const group = new THREE.Group();
+  group.add(plane, lines, stars);
+  group.position.set(-70, 205, -330);
+  group.lookAt(0, 0, 0);
+  group.rotateZ(0.12);
+  group.visible = false;
+  return { group, cloudMat, lineMat, starMat };
 }
 
 function peaks(): THREE.Mesh {
@@ -152,9 +262,9 @@ function peaks(): THREE.Mesh {
   g.computeVertexNormals();
   const n = g.attributes.normal!;
   const p = g.attributes.position!;
-  const rock = new THREE.Color(0x5b6577);
-  const low = new THREE.Color(0x5c6e52);
-  const snow = new THREE.Color(0xf4f8ff);
+  const rock = new THREE.Color(0x283656);
+  const low = new THREE.Color(0x1b2336);
+  const snow = new THREE.Color(0xf2e4c8);
   const c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i);
@@ -174,8 +284,8 @@ function peaks(): THREE.Mesh {
         '#include <color_fragment>',
         `#include <color_fragment>
         { float a = texture2D(uNoise, vPk.xy * 0.017).a * 0.5 + texture2D(uNoise, vPk.zy * 0.017).a * 0.5; float b = texture2D(uNoise, vPk.xz * 0.05).r;
-          float sn = smoothstep(0.42, 0.62, diffuseColor.b + (a - 0.45) * 0.7 + (b - 0.5) * 0.35);
-          diffuseColor.rgb = mix(min(diffuseColor.rgb, vec3(0.16,0.17,0.2)) * (0.6 + a * 0.8), vec3(0.86,0.91,1.0), sn * smoothstep(0.1, 0.34, diffuseColor.b)); }`,
+          float sn = smoothstep(0.40, 0.56, diffuseColor.b + (a - 0.45) * 0.72 + (b - 0.5) * 0.32);
+          diffuseColor.rgb = mix(min(diffuseColor.rgb, vec3(0.11,0.16,0.28)) * (0.55 + a * 0.85), vec3(0.92,0.85,0.72), sn * smoothstep(0.12, 0.34, diffuseColor.b)); }`,
       )
       .replace(
         '#include <fog_fragment>',
@@ -231,7 +341,9 @@ void main() {
   float l = dot(n, uLightDir) * 0.5 + 0.5;
   float occl = smoothstep(0.35, 0.95, h);
   float k = clamp(l * 0.5 + occl * 0.62, 0.0, 1.0);
-  vec3 c = mix(uShade, uLit, smoothstep(0.22, 0.86, k));
+  // Subtle woodblock tonal stepping on cloud sea ridges
+  float kBand = mix(smoothstep(0.20, 0.84, k), floor(smoothstep(0.18, 0.86, k) * 4.0 + 0.25) / 4.0, 0.34);
+  vec3 c = mix(uShade, uLit, kBand);
   vec3 v = normalize(vW - cameraPosition);
   float back = pow(max(dot(v, uLightDir), 0.0), 4.0);
   c += uSunCol * back * smoothstep(0.55, 1.0, h) * uSilver;
@@ -313,7 +425,7 @@ export class Sky {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), this.dome);
     dome.frustumCulled = false;
     dome.renderOrder = -10;
-    this.root.add(dome, this.llama, peaks());
+    this.root.add(dome, this.llama.group, peaks());
 
     const g = new THREE.BufferGeometry();
     const pos: number[] = [];
@@ -405,9 +517,11 @@ export class Sky {
     p.uRise!.value = light.night * 6.5;
     p.uLift!.value = 0.15 + light.night * 0.85;
     p.uAmt!.value = 0.5 + light.night * 0.12;
-    const lm = this.llama.material as THREE.ShaderMaterial;
-    lm.uniforms.a!.value = light.clarity * light.stars;
-    lm.uniforms.time!.value = time;
-    this.llama.visible = light.clarity * light.stars > 0.01;
+    const vis = light.clarity * light.stars;
+    this.llama.cloudMat.uniforms.a!.value = vis;
+    this.llama.cloudMat.uniforms.time!.value = time;
+    this.llama.lineMat.opacity = vis * (0.58 + Math.sin(time * 1.3) * 0.08);
+    this.llama.starMat.opacity = vis * (0.90 + Math.sin(time * 2.1) * 0.10);
+    this.llama.group.visible = vis > 0.01;
   }
 }

@@ -4,9 +4,9 @@ import { HERBS, TUBERS, type PlantStyle } from '../content';
 import { at, beam, merge, paint } from './geo';
 import { surf } from './materials';
 
-export const leafMat = surf({ kind: 'leaf', color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, wind: 0.09, thin: true, roughness: 0.75, scale: 1.4 });
+export const leafMat = surf({ kind: 'leaf', color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, wind: 0.09, thin: true, roughness: 0.94, scale: 1.4 });
 /** For foliage merged in world space, where height above the origin says nothing about how far a stem can bend. */
-export const stillLeaf = surf({ kind: 'leaf', color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, thin: true, roughness: 0.78, scale: 1.2 });
+export const stillLeaf = surf({ kind: 'leaf', color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, thin: true, roughness: 0.95, scale: 1.2 });
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Folded, arching leaf lying along +Z from the origin. */
@@ -248,7 +248,7 @@ export function quenua(seed: number): { wood: THREE.BufferGeometry; leaves: THRE
   const tips: { p: THREE.Vector3; s: number }[] = [];
   const grow = (from: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, depth: number) => {
     const to = from.clone().addScaledVector(dir, len);
-    wood.push(paint(beam(from, to, rad, rad * 0.68, { bow: 0.12, seed: Math.floor(r() * 99), sides: depth > 1 ? 9 : 6 }), depth % 2 ? 0x9a5136 : 0xb0694a, 0.5, seed));
+    wood.push(paint(beam(from, to, rad, rad * 0.68, { bow: 0.12, seed: Math.floor(r() * 99), sides: depth > 1 ? 9 : 6 }), depth % 2 ? 0x993824 : 0xb8592d, 0.45, seed));
     if (depth === 0) {
       tips.push({ p: to, s: 0.55 + r() * 0.35 });
       return;
@@ -269,7 +269,7 @@ export function quenua(seed: number): { wood: THREE.BufferGeometry; leaves: THRE
       const a = r() * TAU;
       const q = Math.sqrt(1 - u * u);
       const d = new THREE.Vector3(Math.cos(a) * q, u * 0.62, Math.sin(a) * q);
-      const c = new THREE.Color(0x4f6b34).lerp(new THREE.Color(0x92a350), r() * 0.8).multiplyScalar(0.62 + (u * 0.5 + 0.5) * 0.5);
+      const c = new THREE.Color(0x283f4a).lerp(new THREE.Color(0x8a6434), r() * 0.78).multiplyScalar(0.62 + (u * 0.5 + 0.5) * 0.5);
       clump.push(paint(at(leaf(0.17 + r() * 0.06, 0.085, 0.4), d.x * t.s, d.y * t.s, d.z * t.s, a, -u * 0.8 + (r() - 0.5)), c));
     }
     const g = merge(clump);
@@ -324,7 +324,7 @@ export function grassTuft(seed: number, tall: boolean): THREE.BufferGeometry {
 export function flowerClump(seed: number): THREE.BufferGeometry {
   const r = rng(seed);
   const parts: THREE.BufferGeometry[] = [grassTuft(seed, false).scale(1.2, 1.3, 1.2)];
-  const green = new THREE.Color(0x5d8a34);
+  const green = new THREE.Color(0x364d4e);
   {
     const c = parts[0]!.attributes.color!;
     for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * green.r, c.getY(i) * green.g, c.getZ(i) * green.b);

@@ -65,51 +65,59 @@ export const windUniform = { value: 0 };
 const KIND: Record<SurfKind, string> = {
   stone: `
     float big = n.r; float grain = n.b;
-    h = big * 0.7 + grain * 0.35 + n.a * 0.15;
-    diffuseColor.rgb *= 0.74 + big * 0.42 + (grain - 0.5) * 0.3;
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.98, 0.8), smoothstep(0.5, 0.8, n2.r));
-    float lichen = smoothstep(0.66, 0.74, n2.b * 0.6 + n2.r * 0.45) * 0.5;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.49, 0.36), lichen);`,
+    // Hand-carved woodblock chisel hatch marks in stone grain
+    float chisel = smoothstep(0.32, 0.68, fract(vSurfPos.x * 3.8 + vSurfPos.y * 2.1 + n.r * 1.4));
+    h = big * 0.72 + grain * 0.38 + n.a * 0.22;
+    diffuseColor.rgb *= 0.68 + big * 0.44 + (grain - 0.5) * 0.34 - (1.0 - chisel) * 0.08;
+    // Cool glacial indigo crevices & warm terracotta ochre weathering
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.88, 1.18), smoothstep(0.55, 0.15, big) * 0.45);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.24, 0.88, 0.64), smoothstep(0.54, 0.84, n2.r) * 0.52);
+    float lichen = smoothstep(0.68, 0.77, n2.b * 0.6 + n2.r * 0.45) * 0.48;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.58, 0.34, 0.16), lichen);`,
   rock: `
-    h = n.r * 0.9 + n.a * 0.4 + n.b * 0.25;
-    diffuseColor.rgb *= 0.66 + n.r * 0.5 + (n.b - 0.5) * 0.35;`,
+    h = n.r * 0.95 + n.a * 0.45 + n.b * 0.3;
+    diffuseColor.rgb *= 0.60 + n.r * 0.52 + (n.b - 0.5) * 0.38;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.14, 0.24), smoothstep(0.58, 0.2, n.r) * 0.35);`,
   wood: `
     float g = texture2D(uNoise, vec2(vSurfUv.x * 0.10, vSurfUv.y * 0.9) + vSurfSeed).r;
     float g2 = texture2D(uNoise, vec2(vSurfUv.x * 0.22, vSurfUv.y * 3.1) + vSurfSeed * 1.7).b;
-    float ring = 0.5 - 0.5 * cos(6.2832 * (g * 4.0 + vSurfUv.y * 0.6));
-    h = ring * 0.2 + g2 * 0.3;
-    diffuseColor.rgb *= 0.80 + ring * 0.12 + g2 * 0.18;
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, 0.92, 0.72), g);`,
+    float ring = 0.5 - 0.5 * cos(6.2832 * (g * 4.2 + vSurfUv.y * 0.65));
+    float gouge = smoothstep(0.28, 0.72, ring);
+    h = gouge * 0.32 + g2 * 0.36;
+    diffuseColor.rgb *= 0.72 + gouge * 0.22 + g2 * 0.20;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.26, 0.80, 0.52), g * 0.85);`,
   clay: `
-    h = n.b * 0.5 + n.r * 0.5;
-    diffuseColor.rgb *= 0.86 + n.r * 0.22 + (n.b - 0.5) * 0.12;
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.64, 0.6), smoothstep(0.5, 0.95, n2.r) * 0.5);`,
+    h = n.b * 0.55 + n.r * 0.55;
+    diffuseColor.rgb *= 0.82 + n.r * 0.26 + (n.b - 0.5) * 0.16;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 0.42, 0.34), smoothstep(0.48, 0.92, n2.r) * 0.48);`,
   soil: `
-    h = n.b * 1.0 + n.r * 0.7 - n.g * 0.2;
-    diffuseColor.rgb *= 0.58 + n.b * 0.55 + n.r * 0.25;`,
+    h = n.b * 1.05 + n.r * 0.75 - n.g * 0.2;
+    diffuseColor.rgb *= 0.54 + n.b * 0.58 + n.r * 0.28;`,
   thatch: `
     float s1 = texture2D(uNoise, vec2(vSurfUv.x * 2.6, vSurfUv.y * 0.12) + vSurfSeed).b;
     float s2 = texture2D(uNoise, vec2(vSurfUv.x * 0.8, vSurfUv.y * 0.3) + vSurfSeed).r;
-    h = s1 * 1.4;
-    diffuseColor.rgb *= 0.45 + s1 * 0.75 + (s2 - 0.5) * 0.4;`,
+    h = s1 * 1.45;
+    diffuseColor.rgb *= 0.42 + s1 * 0.78 + (s2 - 0.5) * 0.44;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 0.86, 0.58), 0.35);`,
   cloth: `
     vec2 w = vSurfUv * 150.0;
     float fade = 1.0 - smoothstep(0.25, 0.9, fwidth(w.x) + fwidth(w.y));
     float weave = (sin(w.x * 6.283) * sin(w.y * 3.1416)) * fade;
-    h = weave * 0.35;
-    diffuseColor.rgb *= 0.90 + weave * 0.12 + (n.b - 0.5) * 0.18;`,
+    h = weave * 0.38;
+    diffuseColor.rgb *= 0.88 + weave * 0.14 + (n.b - 0.5) * 0.22;`,
   tuber: `
-    h = n.b * 0.45 + n.r * 0.6;
-    diffuseColor.rgb *= 0.80 + n.r * 0.28 + (n.b - 0.5) * 0.24;`,
+    h = n.b * 0.48 + n.r * 0.62;
+    diffuseColor.rgb *= 0.78 + n.r * 0.30 + (n.b - 0.5) * 0.26;`,
   leaf: `
-    diffuseColor.rgb *= 0.82 + texture2D(uNoise, vSurfPos.xz * uLeafScale).r * 0.36;`,
+    float ln = texture2D(uNoise, vSurfPos.xz * uLeafScale).r;
+    diffuseColor.rgb *= 0.76 + ln * 0.44;`,
   plain: ``,
 };
 
 /** A MeshStandardMaterial with hand-made surface detail layered on in the shader. */
 export function surf(o: SurfOpts): THREE.MeshStandardMaterial {
   const { kind, moss = 0, scale = 0.5, bump = 1, wind = 0, space = 'world', thin = false, ...params } = o;
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...params });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0, ...params });
   const useUv = kind === 'wood' || kind === 'thatch' || kind === 'cloth';
   const needN = moss > 0 || kind === 'stone' || kind === 'rock' || kind === 'clay' || kind === 'soil' || kind === 'cloth' || kind === 'tuber';
   const needN2 = moss > 0 || kind === 'stone' || kind === 'clay';
@@ -184,9 +192,9 @@ export function surf(o: SurfOpts): THREE.MeshStandardMaterial {
             float cushion = n3.r * 0.55 + smoothstep(-0.4, 1.0, n3.g) * 0.12 + tuft * 0.36;
             float mk = vWorldNy * 0.55 + (n2.r - 0.5) * 1.5 + (n.r - 0.5) * 0.7 + (n3.r - 0.5) * 0.5 + (tuft - 0.5) * 0.12 + ${(moss - 0.72).toFixed(3)};
             surfMoss = smoothstep(0.0, 0.22, mk);
-            vec3 mc = mix(vec3(0.055, 0.13, 0.03), vec3(0.17, 0.30, 0.06), n.b * 0.45 + n.r * 0.3 + cushion * 0.4) * (0.62 + cushion * 0.5);
-            mc = mix(mc, vec3(0.24, 0.29, 0.08) * (0.7 + cushion * 0.5), smoothstep(0.62, 0.8, n2.b) * 0.5);
-            diffuseColor.rgb = mix(diffuseColor.rgb, mc, surfMoss * 0.94);
+            vec3 mc = mix(vec3(0.06, 0.095, 0.125), vec3(0.18, 0.22, 0.17), n.b * 0.45 + n.r * 0.3 + cushion * 0.4) * (0.64 + cushion * 0.48);
+            mc = mix(mc, vec3(0.42, 0.23, 0.10) * (0.72 + cushion * 0.46), smoothstep(0.58, 0.78, n2.b) * 0.62);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mc, surfMoss * 0.90);
             h += surfMoss * (0.4 + n3.r * 0.5 + tuft * 0.1 + n.b * 0.25);`
               : ''
           }
@@ -200,7 +208,7 @@ export function surf(o: SurfOpts): THREE.MeshStandardMaterial {
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 1.0, surfMoss);
-        ${kind === 'stone' || kind === 'soil' || kind === 'rock' ? '#ifdef USE_FOG\n roughnessFactor = mix(roughnessFactor, 0.38, uAtmo[8].x * (1.0 - surfMoss * 0.7));\n#endif' : ''}`,
+        ${kind === 'stone' || kind === 'soil' || kind === 'rock' ? '#ifdef USE_FOG\n roughnessFactor = mix(roughnessFactor, 0.68, uAtmo[8].x * (1.0 - surfMoss * 0.7));\n#endif' : ''}`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -312,25 +320,25 @@ export function brothMat(color: THREE.ColorRepresentation, r: number, kind: 'ste
 }
 
 export const TEXTILE = {
-  red: '#a3182f',
-  marigold: '#e9a01f',
-  magenta: '#c2246f',
-  turquoise: '#1f8f96',
-  cream: '#f2e3c2',
-  indigo: '#2a2a66',
-  green: '#3f7a3a',
-  black: '#2a1a20',
-  orange: '#d9591c',
+  red: '#b51932',
+  marigold: '#cf7430',
+  magenta: '#8f1b38',
+  turquoise: '#2b4d7c',
+  cream: '#efe2c4',
+  indigo: '#203159',
+  green: '#394f4c',
+  black: '#151926',
+  orange: '#c45928',
 };
 const BANDS = Object.values(TEXTILE);
 
 export const TEXTILE_PALETTES: Record<'cochineal' | 'indigo' | 'marigold' | 'turquoise' | 'weaver-gold' | 'festival', string[]> = {
-  cochineal: Object.values(TEXTILE),
-  indigo: ['#223062', '#334d8a', '#f2e3c2', '#e9b23a', '#4a85a8', '#1a2042', '#9568b8'],
-  marigold: ['#e59a1e', '#c9561e', '#f4dc9e', '#9c2c24', '#d87e28', '#5e3b1e', '#6f8f34'],
-  turquoise: ['#1b878c', '#2fa89c', '#f2e3c2', '#b92a6a', '#264d75', '#e5b23a', '#1d4d54'],
-  'weaver-gold': ['#d99b26', '#9e1c34', '#f8e6bd', '#226b68', '#5d2248', '#f0b842', '#2b1b24'],
-  festival: ['#f5b832', '#d43356', '#fff1cc', '#2a4a82', '#ef7626', '#2aa49c', '#3c1e38'],
+  cochineal: ['#b51932', '#171c29', '#efe2c4', '#c96b30', '#273f6e', '#8c172b', '#415269'],
+  indigo: ['#1c2c54', '#2f4b82', '#efe2c4', '#c96f34', '#506d9e', '#131724', '#b51932'],
+  marigold: ['#cc7230', '#a84722', '#efe2c4', '#b51932', '#1c2436', '#d89048', '#3c4d4a'],
+  turquoise: ['#244675', '#3c618f', '#efe2c4', '#b51932', '#171c29', '#cc7432', '#2f4b5e'],
+  'weaver-gold': ['#ffdd1a', '#b51932', '#151926', '#b026ff', '#efe2c4', '#cc7030', '#233866'],
+  festival: ['#b51932', '#ffdd1a', '#efe2c4', '#233866', '#b026ff', '#cc6b2e', '#151926'],
 };
 
 function drawBand(g: CanvasRenderingContext2D, r: Rng, y: number, h: number, W: number, kind: number, bands: string[]) {

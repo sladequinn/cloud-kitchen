@@ -17,7 +17,7 @@ const farmed = (x: number, y: number, z: number) => {
 };
 
 function mountain(): THREE.BufferGeometry {
-  const rock = { color: '#8a7f78', grain: 'stone' as const, rough: 0.95 };
+  const rock = { color: '#394154', grain: 'stone' as const, rough: 0.95 };
   const s = new Sculpt()
     .cone([0, 0.18, 0], [0, 1.72, -0.03], 1.02, 0.4, { ...rock })
     .ell([0.62, 0.74, -0.05], [0.42, 0.62, 0.46], { ...rock, k: 0.3, mirror: true })
@@ -25,19 +25,19 @@ function mountain(): THREE.BufferGeometry {
     .cone([0.36, 1.45, -0.18], [0.42, 1.78, -0.24], 0.2, 0.07, { ...rock, k: 0.14 })
     .cone([-0.4, 1.35, -0.12], [-0.5, 1.58, -0.16], 0.2, 0.06, { ...rock, k: 0.14 })
     // Face: a brow of overhanging rock, two caves, a long ridge of a nose, a ledge for a lip.
-    .ell([0, 1.03, 0.52], [0.46, 0.42, 0.28], { ...rock, k: 0.16 })
-    .ell([0.2, 1.4, 0.6], [0.23, 0.075, 0.15], { ...rock, k: 0.07, mirror: true, rot: [0, 0, -0.2] })
-    .ell([0.205, 1.235, 0.78], [0.125, 0.105, 0.13], { color: '#3a2c2c', grain: 'stone', op: 'cut', k: 0.06, mirror: true })
-    .cone([0, 1.34, 0.64], [0, 1.0, 0.9], 0.07, 0.135, { ...rock, color: '#9a8d83', k: 0.05 })
-    .ell([0.09, 0.985, 0.87], [0.07, 0.06, 0.07], { ...rock, color: '#9a8d83', k: 0.04, mirror: true })
-    .ell([0.31, 0.99, 0.67], [0.16, 0.13, 0.14], { ...rock, color: '#a2897b', k: 0.09, mirror: true })
-    .ell([0, 0.63, 0.74], [0.31, 0.12, 0.19], { ...rock, k: 0.08 });
-  const snow = new THREE.Color('#c3cee4');
-  const moss = new THREE.Color('#5f8f3c');
-  const lush = new THREE.Color('#86ad48');
-  const soil = new THREE.Color('#7a4f33');
-  const wall = new THREE.Color('#9c9084');
-  const ochre = new THREE.Color('#a87a52');
+    .ell([0, 1.03, 0.52], [0.46, 0.42, 0.28], { ...rock, color: '#474c5c', k: 0.16 })
+    .ell([0.2, 1.4, 0.6], [0.23, 0.075, 0.15], { ...rock, color: '#2b3244', k: 0.07, mirror: true, rot: [0, 0, -0.2] })
+    .ell([0.205, 1.235, 0.78], [0.125, 0.105, 0.13], { color: '#141824', grain: 'stone', op: 'cut', k: 0.06, mirror: true })
+    .cone([0, 1.34, 0.64], [0, 1.0, 0.9], 0.07, 0.135, { ...rock, color: '#61544e', k: 0.05 })
+    .ell([0.09, 0.985, 0.87], [0.07, 0.06, 0.07], { ...rock, color: '#685850', k: 0.04, mirror: true })
+    .ell([0.31, 0.99, 0.67], [0.16, 0.13, 0.14], { ...rock, color: '#7d503a', k: 0.09, mirror: true })
+    .ell([0, 0.63, 0.74], [0.31, 0.12, 0.19], { ...rock, color: '#3b3c4a', k: 0.08 });
+  const snow = new THREE.Color('#f0e5cc');
+  const moss = new THREE.Color('#28464c');
+  const lush = new THREE.Color('#4a5f42');
+  const soil = new THREE.Color('#6f3820');
+  const wall = new THREE.Color('#5a5458');
+  const ochre = new THREE.Color('#b05d2c');
   const snowLine = (x: number, y: number, z: number) => y - 1.72 - 0.16 * noise3(x * 3.2, 2, z * 3.2) + 0.12 * Math.abs(x);
   return s.build({
     min: [-1.4, -0.08, -1.3],
@@ -66,11 +66,12 @@ function mountain(): THREE.BufferGeometry {
         if (n.y > 0.5) c.copy(row % 3 === 1 ? soil : moss).lerp(lush, clamp(0.4 + q * 0.7) * (row % 3 === 1 ? 0.25 : 1));
         else c.copy(wall).multiplyScalar(0.82 + 0.25 * (0.5 + 0.5 * noise3(p.x * 14, p.y * 26, p.z * 14)));
       } else if (n.y > 0.35 && q > 0.05 && p.y < 1.6) c.lerp(moss, 0.6);
-      if (snowLine(p.x, p.y, p.z) > 0 && n.y > -0.35) {
+      if (snowLine(p.x, p.y, p.z) > 0 && n.y > -0.25) {
         c.copy(snow);
+        if (n.y < 0.35) c.lerp(new THREE.Color('#2f4a7c'), 0.24);
         surf[0] = 0;
-        surf[1] = 0.55;
-        surf[2] = 0.05;
+        surf[1] = 0.82;
+        surf[2] = 0.02;
       }
     },
   });
@@ -94,12 +95,12 @@ function village(ground: THREE.BufferGeometry): THREE.BufferGeometry {
       const sn = Math.sin(yaw);
       part.add(g, { ...opts, scale: s, rot: [0, yaw, 0], pos: [at[0] + (o[0] * c + o[2] * sn) * s, at[1] + o[1] * s, at[2] + (o[2] * c - o[0] * sn) * s] });
     };
-    place(new THREE.BoxGeometry(0.13, 0.1, 0.1), [0, 0.04, 0], { color: '#d3a878', grain: 'stone' });
+    place(new THREE.BoxGeometry(0.13, 0.1, 0.1), [0, 0.04, 0], { color: '#d89d5c', grain: 'stone' });
     const roof = new THREE.CylinderGeometry(0.001, 0.1, 0.07, 4, 1);
     roof.rotateY(Math.PI / 4);
     roof.scale(1.15, 1, 0.95);
-    place(roof, [0, 0.122, 0], { color: '#b0522f', grain: 'cloth' });
-    for (const wx of [-0.03, 0.03]) place(new THREE.BoxGeometry(0.026, 0.034, 0.008), [wx, 0.045, 0.051], { color: '#ffb44a', glow: 2.2 });
+    place(roof, [0, 0.122, 0], { color: '#b51932', grain: 'cloth' });
+    for (const wx of [-0.03, 0.03]) place(new THREE.BoxGeometry(0.026, 0.034, 0.008), [wx, 0.045, 0.051], { color: '#ffad3b', glow: 2.2 });
   };
   house(0.7, 0.32, 0.8, 1);
   house(0.86, 0.12, 1.2, 0.9);
@@ -128,8 +129,8 @@ function village(ground: THREE.BufferGeometry): THREE.BufferGeometry {
     const at = drop(Math.sin(a) * R, Math.cos(a) * R);
     if (!at || at[1] > 1.3) continue;
     const h = 0.05 + r() * 0.05;
-    part.add(new THREE.CylinderGeometry(0.006, 0.009, h, 5), { color: '#8a4b32', pos: [at[0], at[1] + h / 2, at[2]] });
-    part.add(ball(0.045, 8), { color: r() > 0.5 ? '#3f7a3a' : '#5c9140', grain: 'wool', pos: [at[0], at[1] + h + 0.02, at[2]], scale: [1, 0.85, 1] });
+    part.add(new THREE.CylinderGeometry(0.006, 0.009, h, 5), { color: '#7a3520', pos: [at[0], at[1] + h / 2, at[2]] });
+    part.add(ball(0.045, 8), { color: r() > 0.5 ? '#26444b' : '#3a594c', grain: 'wool', pos: [at[0], at[1] + h + 0.02, at[2]], scale: [1, 0.85, 1] });
   }
   return part.build();
 }
@@ -159,11 +160,11 @@ function mouthGeo(ground: THREE.BufferGeometry): THREE.BufferGeometry {
 
 function hand(side: number): THREE.BufferGeometry {
   const s = new Sculpt();
-  const o = { color: '#8f847b', grain: 'stone' as const, rough: 0.95, k: 0.035 };
+  const o = { color: '#40485c', grain: 'stone' as const, rough: 0.95, k: 0.035 };
   s.ell([0, 0, 0], [0.13, 0.11, 0.15], o);
   for (let i = 0; i < 3; i++) s.cone([-0.075 + i * 0.075, 0.0, 0.11], [-0.09 + i * 0.09, 0.02, 0.215], 0.05, 0.042, { ...o, k: 0.02 });
   s.cone([-side * 0.1, 0.02, 0.0], [-side * 0.19, 0.06, 0.08], 0.05, 0.04, { ...o, k: 0.02 });
-  const moss = new THREE.Color('#6d9a42');
+  const moss = new THREE.Color('#30504f');
   return s.build({
     min: [-0.32, -0.2, -0.24],
     max: [0.32, 0.22, 0.33],
@@ -221,7 +222,7 @@ export class Huchuy extends GuestBase {
           at: (i) => {
             const s = i % 2 ? 1 : -1;
             const t = (i >> 1) / 37;
-            return { p: [s * (0.07 + t * 0.31), 1.43 - 0.085 * t * t + r() * 0.03, 0.735 - t * 0.12], dir: [s * 0.9, 0.35 - 0.9 * t, 0.6], len: 0.12 + r() * 0.06, color: ['#c9a94e', '#a8923c', '#e0c46a'][i % 3]! };
+            return { p: [s * (0.07 + t * 0.31), 1.43 - 0.085 * t * t + r() * 0.03, 0.735 - t * 0.12], dir: [s * 0.9, 0.35 - 0.9 * t, 0.6], len: 0.12 + r() * 0.06, color: ['#c96c2b', '#b35522', '#df8e3a'][i % 3]! };
           },
         });
         return p.build();
@@ -237,23 +238,23 @@ export class Huchuy extends GuestBase {
     for (let i = 0; i < 9; i++) {
       const g = this.group(this.root);
       const k = 0.045 + 0.035 * ((i * 37) % 10) * 0.1;
-      this.mesh(`rubble${i % 3}`, () => stoneGeo([1, 0.75, 0.9], i + 3, ['#8a7f78', '#6f665f', '#5f8f3c']), g).scale.setScalar(k);
+      this.mesh(`rubble${i % 3}`, () => stoneGeo([1, 0.75, 0.9], i + 3, ['#384054', '#2a3040', '#2b4a4e']), g).scale.setScalar(k);
       this.rubble.push(g);
     }
     this.bowl = this.group(this.root);
     this.mesh('bowl', () => bowlGeo(0.15), this.bowl);
     this.filling = this.mesh('filling', () => fillingGeo(0.15, '#d9a441'), this.bowl);
     this.mist({
-      count: 74,
-      tint: '#b9c4ee',
-      spread: 1.7,
-      size: 0.62,
-      band: 1.62,
+      count: 52,
+      tint: '#3c578f',
+      spread: 1.5,
+      size: 0.42,
+      band: 0.35,
       home: (r, i) => {
         const a = r() * 6.28;
-        if (i % 4 === 0) return [Math.sin(a) * 0.62, 1.55 + r() * 0.14, Math.cos(a) * 0.55 - 0.12];
-        const y = 0.1 + r() * 2.1;
-        const R = lerp(1.15, 0.2, y / 2.3);
+        if (i % 4 === 0) return [Math.sin(a) * 0.85, 0.25 + r() * 0.2, Math.cos(a) * 0.85];
+        const y = 0.08 + r() * 1.9;
+        const R = lerp(1.15, 0.25, y / 2.2);
         return [Math.sin(a) * R, y, Math.cos(a) * R];
       },
     });
